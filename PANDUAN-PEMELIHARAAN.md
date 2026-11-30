@@ -58,3 +58,16 @@ Penyesuaian ada di `server/src/pdf/parsePok.ts`, konstanta `KOLOM` (posisi kolom
 ## 10. Cara aplikasi diperbarui
 
 Setiap perubahan yang di-*commit* ke cabang `main` di GitHub `bills1912/auto-pok` otomatis dibangun ulang dan dipasang oleh Railway. Bila pembaruan bermasalah, gunakan **Redeploy** pada deployment sebelumnya (bagian 4).
+
+## 11. Integrasi dengan Seemitra Lite
+
+Seemitra Lite bisa membaca POK yang berlaku langsung dari Auto POK (kode MAK, volume, satuan, jumlah anggaran) dan melaporkan balik honor mitra per rincian.
+
+1. Admin Auto POK → **Pengaturan** → **Integrasi aplikasi** → **Buat kunci API**. Pilih izin:
+   - *Baca saja* — Seemitra hanya membaca POK & melaporkan pemakaian honor.
+   - *Baca + unggah draf* — Seemitra boleh mengunggah PDF POK; hasilnya menjadi **draf** yang tetap ditetapkan PPK/admin di Auto POK.
+   - *Baca + unggah + tetapkan* — PDF yang diunggah dari Seemitra boleh langsung ditetapkan.
+2. Salin kunci (hanya tampil sekali) → di Seemitra: **Pengaturan → Integrasi POK**, isi alamat Auto POK dan kunci → **Uji & simpan**.
+3. Kunci bocor atau tidak dipakai lagi → **Cabut**. Seemitra langsung tidak bisa membaca POK.
+4. Honor dari Seemitra tampil sebagai keterangan kecil "Seemitra: …" di menu **RPD & Realisasi** (tidak mengubah angka realisasi).
+5. Setiap akses lewat kunci tercatat di **Riwayat** dengan nama `integrasi: <nama kunci>`.

@@ -30,10 +30,10 @@ export async function tahunAktif(): Promise<number> {
 export async function versiBerlaku(tahun: number) {
   return one<any>(`SELECT * FROM versions WHERE tahun = $1 AND status = 'final' ORDER BY ditetapkan_pada DESC, id DESC LIMIT 1`, [tahun]);
 }
-async function drafTahun(tahun: number) {
+export async function drafTahun(tahun: number) {
   return one<any>(`SELECT * FROM versions WHERE tahun = $1 AND status = 'draf' LIMIT 1`, [tahun]);
 }
-const itemsVersi = (id: number) => q<ItemRow>('SELECT * FROM items WHERE version_id = $1', [id]);
+export const itemsVersi = (id: number) => q<ItemRow>('SELECT * FROM items WHERE version_id = $1', [id]);
 
 async function namaUntukBaru(tahun: number) {
   const fin = await one<{ n: number; maks: number | null }>(
@@ -107,16 +107,10 @@ function hitungPerubahan(hasil: ParsedPok, dasar: ItemRow[]) {
 r.post('/impor/periksa', editor, batasUnggah, unggah.single('file'), async (req, res) => {
   const f = req.file;
   if (!f) return res.status(400).json({ pesan: 'Pilih file PDF POK terlebih dahulu.' });
-  if (f.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') return res.status(400).json({ pesan: 'File bukan PDF yang valid.' });
   let hasil: ParsedPok;
-  try {
-    hasil = await Promise.race([
-      parsePokPdf(new Uint8Array(f.buffer)),
-      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('Waktu membaca PDF habis.')), 60_000)),
-    ]);
-  } catch (e: any) {
-    return res.status(422).json({ pesan: e?.message?.startsWith('File ini') || e?.message?.startsWith('Tidak ada') || e?.message?.startsWith('Waktu')
-      ? e.message : 'PDF tidak dapat dibaca. Pastikan file adalah cetakan "Rincian Kertas Kerja Satker" dari SAKTI.' });
+  try { hasil = await bacaPdfPok(f.buffer); } catch (e) {
+    if (e instanceof GalatVersi) return res.status(e.status).json({ pesan: e.message });
+    throw e;
   }
   const tahun = hasil.tahun ?? (await tahunAktif());
   const berlaku = await versiBerlaku(tahun);
@@ -142,36 +136,79 @@ r.post('/impor/periksa', editor, batasUnggah, unggah.single('file'), async (req,
 
 const SimpanImpor = z.object({ token: z.string().min(10).max(64), catatan: z.string().max(1000).default('') });
 
+/**
+ * Simpan hasil baca PDF sebagai versi DRAF baru (dipakai menu Revisi & API integrasi).
+ * Melempar GalatVersi bila masih ada draf di tahun yang sama.
+ */
+export class GalatVersi extends Error { status: number; constructor(pesan: string, status = 409) { super(pesan); this.status = status; } }
+export async function simpanImporPdf(h: ParsedPok, opsi: { namaFile: string; catatan: string; userId: number | null; sumber?: string }) {
+  const tahun = h.tahun ?? (await tahunAktif());
+  if (await drafTahun(tahun)) throw new GalatVersi('Masih ada draf untuk tahun ini. Tetapkan atau hapus draf tersebut dulu di Auto POK.');
+  const berlaku = await versiBerlaku(tahun);
+  const dasar = berlaku ? await itemsVersi(berlaku.id) : [];
+  const usulan = await namaUntukBaru(tahun);
+  const perubahan = hitungPerubahan(h, dasar);
+  const vid = await tx(async (c) => {
+    const v = await c.query(
+      `INSERT INTO versions (tahun, nama, jenis, nomor, status, dasar_id, sumber, nama_file, info_pdf, catatan, dibuat_oleh)
+       VALUES ($1,$2,$3,$4,'draf',$5,$6,$7,$8,$9,$10) RETURNING id`,
+      [tahun, usulan.nama, usulan.jenis, usulan.nomor, berlaku?.id ?? null, opsi.sumber ?? 'impor-pdf', opsi.namaFile,
+        JSON.stringify({ kodeSatker: h.kodeSatker, namaSatker: h.namaSatker, alokasi: h.alokasi, tanggalCetak: h.tanggalCetak, peringatan: h.peringatan }),
+        opsi.catatan, opsi.userId]);
+    const id = v.rows[0].id as number;
+    await simpanPohonImpor(c, id, h.items, dasar);
+    return id;
+  });
+  // Simpan profil satker dari PDF bila belum diisi
+  if (h.kodeSatker) {
+    await q(`INSERT INTO settings (key, value) VALUES ('satker', $1) ON CONFLICT (key) DO NOTHING`,
+      [JSON.stringify({ kode: h.kodeSatker, nama: h.namaSatker, kota: '', namaPpk: '', nipPpk: '' })]);
+  }
+  return { id: vid, tahun, nama: usulan.nama, jenis: usulan.jenis, dasar: berlaku ? { id: berlaku.id, nama: berlaku.nama } : null, perubahan: { ...perubahan, _kunciDasar: undefined } };
+}
+
+/** Tetapkan draf menjadi versi final (berlaku). userId null = lewat API integrasi. */
+export async function tetapkanDraf(id: number, userId: number | null) {
+  const v = await one<any>('SELECT * FROM versions WHERE id = $1', [id]);
+  if (!v) throw new GalatVersi('Versi tidak ditemukan.', 404);
+  if (v.status !== 'draf') throw new GalatVersi('Versi ini sudah ditetapkan dan tidak bisa diubah. Buat revisi baru.');
+  const n = await one<{ n: number }>(`SELECT count(*)::int n FROM items WHERE version_id = $1 AND level = 'detail'`, [id]);
+  if (!n || n.n === 0) throw new GalatVersi('Versi masih kosong. Tambahkan rincian terlebih dahulu.', 400);
+  const usulan = await namaUntukBaru(v.tahun);
+  await q(`UPDATE versions SET status = 'final', jenis = $2, nomor = $3, nama = $4, ditetapkan_oleh = $5, ditetapkan_pada = now() WHERE id = $1`,
+    [id, usulan.jenis, usulan.nomor, usulan.nama, userId]);
+  return usulan.nama;
+}
+
+/** Baca PDF POK dengan batas waktu; pesan galat ramah. */
+export async function bacaPdfPok(buf: Buffer): Promise<ParsedPok> {
+  if (buf.subarray(0, 5).toString('latin1') !== '%PDF-') throw new GalatVersi('File bukan PDF yang valid.', 400);
+  try {
+    return await Promise.race([
+      parsePokPdf(new Uint8Array(buf)),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('Waktu membaca PDF habis.')), 60_000)),
+    ]);
+  } catch (e: any) {
+    throw new GalatVersi(e?.message?.startsWith('File ini') || e?.message?.startsWith('Tidak ada') || e?.message?.startsWith('Waktu')
+      ? e.message : 'PDF tidak dapat dibaca. Pastikan file adalah cetakan "Rincian Kertas Kerja Satker" dari SAKTI.', 422);
+  }
+}
+
 r.post('/impor/simpan', editor, async (req, res) => {
   const p = SimpanImpor.safeParse(req.body);
   if (!p.success) return res.status(400).json({ pesan: 'Data tidak valid.' });
   const pv = pratinjau.get(p.data.token);
   if (!pv || pv.userId !== req.user!.id) return res.status(410).json({ pesan: 'Pratinjau sudah kedaluwarsa. Unggah ulang file PDF.' });
   const h = pv.hasil;
-  const tahun = h.tahun ?? (await tahunAktif());
-  if (await drafTahun(tahun)) return res.status(409).json({ pesan: 'Masih ada draf untuk tahun ini. Tetapkan atau hapus draf tersebut dulu.' });
-  const berlaku = await versiBerlaku(tahun);
-  const dasar = berlaku ? await itemsVersi(berlaku.id) : [];
-  const usulan = await namaUntukBaru(tahun);
-  const vid = await tx(async (c) => {
-    const v = await c.query(
-      `INSERT INTO versions (tahun, nama, jenis, nomor, status, dasar_id, sumber, nama_file, info_pdf, catatan, dibuat_oleh)
-       VALUES ($1,$2,$3,$4,'draf',$5,'impor-pdf',$6,$7,$8,$9) RETURNING id`,
-      [tahun, usulan.nama, usulan.jenis, usulan.nomor, berlaku?.id ?? null, pv.namaFile,
-        JSON.stringify({ kodeSatker: h.kodeSatker, namaSatker: h.namaSatker, alokasi: h.alokasi, tanggalCetak: h.tanggalCetak, peringatan: h.peringatan }),
-        p.data.catatan, req.user!.id]);
-    const id = v.rows[0].id as number;
-    await simpanPohonImpor(c, id, h.items, dasar);
-    return id;
-  });
-  pratinjau.delete(p.data.token);
-  // Simpan profil satker dari PDF bila belum diisi
-  if (h.kodeSatker) {
-    await q(`INSERT INTO settings (key, value) VALUES ('satker', $1) ON CONFLICT (key) DO NOTHING`,
-      [JSON.stringify({ kode: h.kodeSatker, nama: h.namaSatker, kota: '', namaPpk: '', nipPpk: '' })]);
+  try {
+    const hasil = await simpanImporPdf(h, { namaFile: pv.namaFile, catatan: p.data.catatan, userId: req.user!.id });
+    pratinjau.delete(p.data.token);
+    await catatAudit(req, 'impor_pdf', 'versi:' + hasil.id, { file: pv.namaFile, baris: h.jumlahBaris, total: h.totalDetail });
+    res.json({ id: hasil.id });
+  } catch (e) {
+    if (e instanceof GalatVersi) return res.status(e.status).json({ pesan: e.message });
+    throw e;
   }
-  await catatAudit(req, 'impor_pdf', 'versi:' + vid, { file: pv.namaFile, baris: h.jumlahBaris, total: h.totalDetail });
-  res.json({ id: vid });
 });
 
 // ---------- Revisi manual (salin dari versi berlaku) ----------
@@ -214,14 +251,14 @@ r.patch('/:id', editor, async (req, res) => {
 r.post('/:id/tetapkan', penetap, async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   if (!id.success) return res.status(400).json({ pesan: 'ID tidak valid.' });
-  const d = await ambilDraf(req, id.data); if (d.err) return res.status(d.err[0]).json({ pesan: d.err[1] });
-  const n = await one<{ n: number }>(`SELECT count(*)::int n FROM items WHERE version_id = $1 AND level = 'detail'`, [id.data]);
-  if (!n || n.n === 0) return res.status(400).json({ pesan: 'Versi masih kosong. Tambahkan rincian terlebih dahulu.' });
-  const usulan = await namaUntukBaru(d.v.tahun);
-  await q(`UPDATE versions SET status = 'final', jenis = $2, nomor = $3, nama = $4, ditetapkan_oleh = $5, ditetapkan_pada = now() WHERE id = $1`,
-    [id.data, usulan.jenis, usulan.nomor, usulan.nama, req.user!.id]);
-  await catatAudit(req, 'tetapkan_versi', 'versi:' + id.data, { nama: usulan.nama });
-  res.json({ ok: true, nama: usulan.nama });
+  try {
+    const nama = await tetapkanDraf(id.data, req.user!.id);
+    await catatAudit(req, 'tetapkan_versi', 'versi:' + id.data, { nama });
+    res.json({ ok: true, nama });
+  } catch (e) {
+    if (e instanceof GalatVersi) return res.status(e.status).json({ pesan: e.message });
+    throw e;
+  }
 });
 
 r.delete('/:id', editor, async (req, res) => {

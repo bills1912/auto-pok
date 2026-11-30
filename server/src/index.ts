@@ -12,17 +12,22 @@ import { cekCsrf, muatSesi, wajibLogin } from './lib/auth.js';
 import { r as rAuth } from './routes/auth.js';
 import { r as rVersi, rItem } from './routes/versi.js';
 import { rAudit, rPengaturan, rPengguna, rRealisasi, rRingkasan } from './routes/lainnya.js';
+import { rIntegrasi, rKunci } from './routes/integrasi.js';
 
 export function buatApp() {
   const app = express();
   pasangKeamanan(app);
   app.use(compression());
   app.use(cookieParser());
-  app.use('/api', express.json({ limit: '200kb', strict: true }));
+  const jsonBiasa = express.json({ limit: '200kb', strict: true });
+  app.use('/api', (req, res, next) => (req.path.startsWith('/integrasi/') ? next() : jsonBiasa(req, res, next)));
 
   app.get('/api/health', async (_req, res) => {
     try { await pool.query('SELECT 1'); res.json({ ok: true }); } catch { res.status(503).json({ ok: false }); }
   });
+
+  // API untuk aplikasi lain (kunci API, tanpa cookie/login)
+  app.use('/api/integrasi', express.json({ limit: '2mb', strict: true }), rIntegrasi);
 
   app.use('/api', muatSesi);
   app.use('/api/auth', rAuth);
@@ -36,6 +41,7 @@ export function buatApp() {
   api.use('/pengguna', rPengguna);
   api.use('/pengaturan', rPengaturan);
   api.use('/riwayat', rAudit);
+  api.use('/kunci-integrasi', rKunci);
   app.use('/api', api);
   app.use('/api', (_req, res) => { res.status(404).json({ pesan: 'Alamat tidak ditemukan.' }); });
 

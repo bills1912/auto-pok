@@ -11,18 +11,22 @@ import PohonPok from '../components/PohonPok';
 import { Judul, Kartu, Kosong, Memuat, Tombol, cx, useNotif } from '../components/ui';
 
 type Nilai = { item_key: string; bulan: number; rpd: number; realisasi: number };
+/** Pemakaian anggaran yang dilaporkan aplikasi terhubung (mis. honor mitra dari Seemitra Lite) */
+type Pakai = { item_key: string; bulan: number; jumlah: number; volume: number; sumber: string; diperbarui: string; kegiatan: string[][] };
 
 export default function Realisasi() {
   const { user } = useSesi();
   const { tahun } = useTahun();
   const [bulan, setBulan] = useState(() => new Date().getMonth() + 1);
-  const q = useQuery({ queryKey: ['realisasi', tahun], queryFn: () => api<{ versi: { id: number; nama: string } | null; items: Item[]; nilai: Nilai[] }>(`/realisasi?tahun=${tahun}`) });
+  const q = useQuery({ queryKey: ['realisasi', tahun], queryFn: () => api<{ versi: { id: number; nama: string } | null; items: Item[]; nilai: Nilai[]; pemakaian?: Pakai[] }>(`/realisasi?tahun=${tahun}`) });
   const boleh = bisaUbah(user?.peran);
 
   const peta = useMemo(() => {
     const m = new Map<string, Nilai>(); const tot = new Map<string, number>();
     for (const n of q.data?.nilai ?? []) { m.set(`${n.item_key}|${n.bulan}`, n); tot.set(n.item_key, (tot.get(n.item_key) ?? 0) + Number(n.realisasi)); }
-    return { m, tot };
+    const pakai = new Map<string, Pakai>(); const pakaiTot = new Map<string, number>();
+    for (const p of q.data?.pemakaian ?? []) { pakai.set(`${p.item_key}|${p.bulan}`, p); pakaiTot.set(p.item_key, (pakaiTot.get(p.item_key) ?? 0) + Number(p.jumlah)); }
+    return { m, tot, pakai, pakaiTot };
   }, [q.data]);
 
   if (q.isLoading) return <Memuat />;
@@ -44,10 +48,25 @@ export default function Realisasi() {
         kolomEkstra={{
           judul: `${BULAN[bulan - 1]}: RPD · Realisasi · Sisa pagu`, lebar: 'w-[380px]',
           isi: (it) => it.level === 'detail'
-            ? <SelRealisasi key={`${it.item_key}|${bulan}`} it={it} bulan={bulan} tahun={tahun} nilai={peta.m.get(`${it.item_key}|${bulan}`)} totalRealisasi={peta.tot.get(it.item_key) ?? 0} boleh={boleh} />
+            ? <div>
+                <SelRealisasi key={`${it.item_key}|${bulan}`} it={it} bulan={bulan} tahun={tahun} nilai={peta.m.get(`${it.item_key}|${bulan}`)} totalRealisasi={peta.tot.get(it.item_key) ?? 0} boleh={boleh} />
+                <InfoPemakaian p={peta.pakai.get(`${it.item_key}|${bulan}`)} total={peta.pakaiTot.get(it.item_key) ?? 0} pagu={it.jumlah} />
+              </div>
             : null,
         }} />
     </>
+  );
+}
+
+/** Keterangan kecil: honor yang sudah direncanakan di Seemitra untuk rincian ini */
+function InfoPemakaian({ p, total, pagu }: { p?: Pakai; total: number; pagu: number }) {
+  if (!p && !total) return null;
+  const nama = [...new Set((p?.kegiatan ?? []).flat())].slice(0, 4).join(', ');
+  return (
+    <div className={cx('mt-1 truncate text-[11px]', total > pagu ? 'font-semibold text-bata' : 'text-tinta-2')}
+      title={`${p?.sumber ?? 'Aplikasi terhubung'}${nama ? ` · ${nama}` : ''}${p?.diperbarui ? ` · diperbarui ${new Date(p.diperbarui).toLocaleString('id-ID')}` : ''}`}>
+      Seemitra: {p ? `${rupiah(Number(p.jumlah))} bulan ini` : '—'} · total {rupiah(total)}{total > pagu ? ' (melebihi pagu!)' : ''}{nama ? ` · ${nama}` : ''}
+    </div>
   );
 }
 

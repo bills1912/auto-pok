@@ -101,6 +101,34 @@ CREATE TABLE IF NOT EXISTS audit_log (
   ip TEXT
 );
 CREATE INDEX IF NOT EXISTS audit_waktu_idx ON audit_log(waktu DESC);
+
+-- Integrasi aplikasi lain (mis. Seemitra Lite): kunci API (hanya sidik SHA-256 yang disimpan)
+CREATE TABLE IF NOT EXISTS kunci_integrasi (
+  id SERIAL PRIMARY KEY,
+  nama TEXT NOT NULL,
+  awalan TEXT NOT NULL,
+  hash TEXT UNIQUE NOT NULL,
+  izin TEXT NOT NULL DEFAULT 'baca' CHECK (izin IN ('baca','unggah','tetapkan')),
+  dibuat_oleh INT REFERENCES users(id) ON DELETE SET NULL,
+  dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now(),
+  dipakai_pada TIMESTAMPTZ,
+  dipakai_ip TEXT,
+  dicabut_pada TIMESTAMPTZ
+);
+
+-- Pemakaian anggaran yang dilaporkan aplikasi lain (mis. honor mitra dari Seemitra), per rincian per bulan
+CREATE TABLE IF NOT EXISTS penggunaan_luar (
+  sumber TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  tahun INT NOT NULL,
+  item_key TEXT NOT NULL,
+  bulan SMALLINT NOT NULL CHECK (bulan BETWEEN 1 AND 12),
+  jumlah NUMERIC NOT NULL DEFAULT 0,
+  volume NUMERIC NOT NULL DEFAULT 0,
+  kegiatan JSONB NOT NULL DEFAULT '[]',
+  diperbarui TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (sumber, tahun, item_key, bulan)
+);
 `;
 
 export async function migrate() {

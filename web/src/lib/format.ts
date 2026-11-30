@@ -50,4 +50,5 @@ export const NAMA_AKSI: Record<string, string> = {
   hapus_draf: 'Hapus draf', ubah_baris: 'Ubah rincian', tambah_baris: 'Tambah rincian', hapus_baris: 'Hapus rincian',
   isi_realisasi: 'Isi RPD/realisasi', tambah_pengguna: 'Tambah pengguna', ubah_pengguna: 'Ubah pengguna', ubah_pengaturan: 'Ubah pengaturan',
   unduh_excel: 'Unduh Excel',
+  buat_kunci_integrasi: 'Buat kunci integrasi', ubah_kunci_integrasi: 'Ubah izin kunci integrasi', cabut_kunci_integrasi: 'Cabut kunci integrasi',
 };

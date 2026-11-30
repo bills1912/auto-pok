@@ -56,7 +56,11 @@ rRealisasi.get('/', async (req, res) => {
   if (!berlaku) return res.json({ tahun, versi: null, items: [], nilai: [] });
   const items = urutPohon(await q<ItemRow>('SELECT * FROM items WHERE version_id = $1', [berlaku.id]));
   const nilai = await q(`SELECT item_key, bulan, rpd, realisasi FROM realisasi WHERE tahun = $1`, [tahun]);
-  res.json({ tahun, versi: { id: berlaku.id, nama: berlaku.nama }, items, nilai });
+  // pemakaian yang dilaporkan aplikasi terhubung (mis. honor mitra dari Seemitra Lite)
+  const pemakaian = await q(`SELECT item_key, bulan, sum(jumlah) AS jumlah, sum(volume) AS volume, string_agg(DISTINCT label, ', ') AS sumber,
+      max(diperbarui) AS diperbarui, jsonb_agg(kegiatan) AS kegiatan
+    FROM penggunaan_luar WHERE tahun = $1 GROUP BY item_key, bulan`, [tahun]);
+  res.json({ tahun, versi: { id: berlaku.id, nama: berlaku.nama }, items, nilai, pemakaian });
 });
 
 const IsiRealisasi = z.object({
