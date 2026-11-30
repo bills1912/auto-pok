@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { useSesi } from '../lib/sesi';
 import { NAMA_PERAN } from '../lib/format';
 import { cx } from './ui';
+import { Pilih } from './Masukan';
 
 const TahunCtx = createContext<{ tahun: number; setTahun: (t: number) => void }>(null!);
 export const useTahun = () => useContext(TahunCtx);
@@ -46,10 +47,7 @@ function Navigasi({ tutup }: { tutup?: () => void }) {
         {tutup && <button onClick={tutup} className="rounded-lg p-2 text-kertas/70 hover:bg-kertas/10" aria-label="Tutup menu"><X className="size-5" /></button>}
       </div>
       <div className="px-5 pb-4">
-        <select value={tahun} onChange={(e) => setTahun(Number(e.target.value))} aria-label="Pilih tahun anggaran"
-          className="h-10 w-full rounded-xl border border-kertas/15 bg-kertas/10 px-3 text-sm font-semibold text-kertas outline-none [&>option]:text-tinta">
-          {daftarTahun.map((t) => <option key={t} value={t}>T.A. {t}</option>)}
-        </select>
+        <Pilih gelap nilai={tahun} ubah={setTahun} ariaLabel="Pilih tahun anggaran" opsi={daftarTahun.map((t) => ({ nilai: t, label: `T.A. ${t}`, teks: String(t) }))} />
       </div>
       <nav className="flex-1 space-y-1 px-3">
         {MENU.filter((m) => !m.peran || m.peran.includes(user!.peran)).map((m) => (

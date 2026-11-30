@@ -9,6 +9,7 @@ import { angkaDes, rp, rupiah } from '../lib/format';
 import { useTahun } from '../components/Tata';
 import { Hitung, Judul, Kartu, Lencana, Memuat, Tombol, cx, useNotif } from '../components/ui';
 import { useTetapkan } from './Revisi';
+import { Pilih } from '../components/Masukan';
 
 type Saring = 'semua' | 'ubah' | 'baru' | 'hapus';
 
@@ -51,11 +52,9 @@ export default function Banding() {
       <Judul judul="Perubahan Anggaran"
         sub={<span>Semula <b>{q.data.dasar?.nama ?? '(kosong)'}</b> → Menjadi <b>{q.data.versi.nama}</b> {q.data.versi.status === 'draf' && <Lencana warna="emas">Draf</Lencana>}</span>}
         aksi={<>
-          <select value={dengan ?? q.data.dasar?.id ?? ''} onChange={(e) => setDengan(Number(e.target.value) || null)} aria-label="Bandingkan dengan"
-            className="h-10 rounded-xl border border-garis bg-white px-3 text-sm font-semibold outline-none">
-            {!q.data.dasar && <option value="">Pilih pembanding…</option>}
-            {daftar.data?.versi.filter((x) => x.id !== Number(id)).map((x) => <option key={x.id} value={x.id}>Bandingkan dengan: {x.nama}</option>)}
-          </select>
+          <Pilih className="w-[300px]" nilai={dengan ?? q.data.dasar?.id ?? null} ubah={(v) => setDengan(v)} placeholder="Pilih pembanding…" ariaLabel="Bandingkan dengan"
+            opsi={(daftar.data?.versi ?? []).filter((x) => x.id !== Number(id)).map((x) => ({ nilai: x.id, label: <span className="truncate">Banding: {x.nama}</span>, teks: x.nama,
+              keterangan: x.status === 'draf' ? 'Draf' : `Ditetapkan`, }))} />
           <Tombol varian="kedua" ikon={<Download className="size-4" />} onClick={() => unduh(`/versi/${id}/excel`, `${q.data!.versi.nama}.xlsx`).catch((e) => beri(e.message, 'galat'))}>Excel</Tombol>
           {q.data.versi.status === 'draf' && bisaUbah(user?.peran) && <Link to={`/pok?v=${id}`}><Tombol varian="kedua" ikon={<PencilLine className="size-4" />}>Sunting</Tombol></Link>}
           {q.data.versi.status === 'draf' && bisaTetapkan(user?.peran) && v && <Tombol varian="emas" ikon={<Stamp className="size-4" />} onClick={() => tetapkan(v)}>Tetapkan</Tombol>}

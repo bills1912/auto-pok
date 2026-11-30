@@ -10,6 +10,7 @@ import { useTahun } from '../components/Tata';
 import PohonPok, { type InfoBanding } from '../components/PohonPok';
 import { Hitung, Isian, IsianAngka, Jendela, Judul, Kartu, Kosong, Lencana, Memuat, Tombol, cx, useNotif } from '../components/ui';
 import { useTetapkan } from './Revisi';
+import { Centang, IsianSaran, Pilih, Sakelar } from '../components/Masukan';
 
 export default function Pok() {
   const { user } = useSesi();
@@ -70,10 +71,10 @@ export default function Pok() {
           {bdg.data?.dasar && <span>· dibandingkan dengan <b>{bdg.data.dasar.nama}</b></span>}
         </span>}
         aksi={<>
-          <select value={idDipilih} onChange={(e) => { setSp({ v: e.target.value }); setPilih(null); }} aria-label="Pilih versi"
-            className="h-10 rounded-xl border border-garis bg-white px-3 text-sm font-semibold outline-none">
-            {daftar.data?.versi.map((x) => <option key={x.id} value={x.id}>{x.nama}{x.status === 'draf' ? ' (draf)' : x.id === daftar.data?.berlakuId ? ' (berlaku)' : ''}</option>)}
-          </select>
+          <Pilih className="w-[270px]" nilai={idDipilih} ubah={(v) => { setSp({ v: String(v) }); setPilih(null); }} ariaLabel="Pilih versi" lebarMenu={300}
+            opsi={(daftar.data?.versi ?? []).map((x) => ({ nilai: x.id, teks: x.nama, label: <span className="truncate">{x.nama}</span>,
+              lencana: x.status === 'draf' ? <Lencana warna="emas">Draf</Lencana> : x.id === daftar.data?.berlakuId ? <Lencana warna="hijau">Berlaku</Lencana> : undefined,
+              keterangan: x.status === 'draf' ? `Dibuat ${tanggal(x.dibuat_pada)}` : `Ditetapkan ${tanggal(x.ditetapkan_pada)}` }))} />
           <Tombol varian="kedua" ikon={<Download className="size-4" />} onClick={() => unduh(`/versi/${v.id}/excel`, `${v.nama}.xlsx`).catch((e) => beri(e.message, 'galat'))}>Excel</Tombol>
           <Tombol varian="hantu" ikon={<Printer className="size-4" />} onClick={() => window.print()} className="hidden sm:inline-flex">Cetak</Tombol>
         </>} />
@@ -109,8 +110,8 @@ export default function Pok() {
       <PohonPok key={v.id} items={data.data!.items} banding={peta} dapatUbah={dapatUbah} pilihId={pilih?.id} kilauId={kilau}
         onPilih={(it) => setPilih(it)} onTambah={dapatUbah ? (induk) => setTambahDi({ induk }) : undefined} hanyaBerubah={hanyaBerubah}
         toolbarKanan={bdg.data && <>
-          <label className="flex cursor-pointer items-center gap-2 text-[13px] font-semibold"><input type="checkbox" checked={tampilSemula} onChange={(e) => setTampilSemula(e.target.checked)} className="size-4 accent-hutan" />Semula</label>
-          <label className="flex cursor-pointer items-center gap-2 text-[13px] font-semibold"><input type="checkbox" checked={hanyaBerubah} onChange={(e) => setHanyaBerubah(e.target.checked)} className="size-4 accent-hutan" disabled={!tampilSemula} />Hanya yang berubah</label>
+          <Centang nilai={tampilSemula} ubah={setTampilSemula} label="Semula" />
+          <Centang nilai={hanyaBerubah} ubah={setHanyaBerubah} disabled={!tampilSemula} label="Hanya yang berubah" />
         </>} />
       {nDihapus > 0 && tampilSemula && <p className="mt-2 text-xs text-tinta-2">{nDihapus} rincian dari versi semula sudah dihapus. Lihat di <Link className="font-semibold text-hutan underline" to={`/revisi/${v.id}`}>halaman perubahan</Link>.</p>}
 
@@ -171,12 +172,7 @@ function PanelRincian({ it, versi, dapatUbah, semula, satuanList, tutup, tersimp
                 <div className="grid grid-cols-2 gap-3">
                   <IsianAngka label="Volume" desimal nilai={f.volume} ubah={(n) => setF({ ...f, volume: n })} disabled={!dapatUbah}
                     bantuan={semula?.volume != null && semula.volume !== f.volume ? `Semula: ${angkaDes(semula.volume)}` : undefined} />
-                  <label className="block">
-                    <span className="mb-1.5 block text-[13px] font-semibold">Satuan</span>
-                    <input list="daftar-satuan" value={f.satuan} onChange={(e) => setF({ ...f, satuan: e.target.value })} disabled={!dapatUbah} maxLength={40}
-                      className="h-11 w-full rounded-xl border border-garis bg-white px-3.5 text-[15px] outline-none focus:border-hutan focus:ring-4 focus:ring-hutan/10 disabled:bg-kertas-2" />
-                    <datalist id="daftar-satuan">{satuan.map((s) => <option key={s} value={s} />)}</datalist>
-                  </label>
+                  <IsianSaran label="Satuan" nilai={f.satuan} ubah={(v) => setF({ ...f, satuan: v })} saran={satuan} disabled={!dapatUbah} maxLength={40} />
                 </div>
                 <IsianAngka label="Harga satuan" awalan="Rp" nilai={f.harga} ubah={(n) => setF({ ...f, harga: n })} disabled={!dapatUbah}
                   bantuan={semula?.harga != null && semula.harga !== f.harga ? `Semula: ${rp(semula.harga)}` : undefined} />
@@ -187,10 +183,10 @@ function PanelRincian({ it, versi, dapatUbah, semula, satuanList, tutup, tersimp
                 </motion.div>
               </>)}
               {!detail && <div className="rounded-2xl bg-kertas-2 p-4"><div className="text-xs text-tinta-2">Jumlah (otomatis dari rincian di bawahnya)</div><div className="mt-1 font-display text-xl font-semibold">{rp(it.jumlah)}</div></div>}
-              <label className={cx('flex items-center justify-between gap-3 rounded-2xl border border-garis p-4', dapatUbah && 'cursor-pointer')}>
+              <div className={cx('flex items-center justify-between gap-3 rounded-2xl border p-4 transition-colors', f.blokir ? 'border-ungu/40 bg-ungu-muda/50' : 'border-garis')}>
                 <span><span className="block text-sm font-semibold">Blokir anggaran</span><span className="text-xs text-tinta-2">Tandai bila pagu ini diblokir (tanda * di SAKTI).</span></span>
-                <input type="checkbox" checked={f.blokir} onChange={(e) => setF({ ...f, blokir: e.target.checked })} disabled={!dapatUbah} className="size-5 accent-ungu" />
-              </label>
+                <Sakelar warna="ungu" nilai={f.blokir} ubah={(b) => setF({ ...f, blokir: b })} disabled={!dapatUbah} ariaLabel="Blokir anggaran" />
+              </div>
               {it.keterangan && <p className="text-xs text-tinta-2">{it.keterangan}</p>}
               {!dapatUbah && versi.status === 'final' && <p className="rounded-xl bg-kertas-2 p-3 text-xs text-tinta-2">Versi ini sudah ditetapkan. Buat revisi baru untuk mengubah angka.</p>}
             </div>
@@ -234,10 +230,7 @@ function JendelaTambah({ buka, versi, tutup, items, selesai }: { buka: { induk: 
         {level === 'detail' && (<>
           <div className="grid grid-cols-2 gap-3">
             <IsianAngka label="Volume" desimal nilai={f.volume} ubah={(n) => setF({ ...f, volume: n })} />
-            <label className="block"><span className="mb-1.5 block text-[13px] font-semibold">Satuan</span>
-              <input list="daftar-satuan-baru" value={f.satuan} onChange={(e) => setF({ ...f, satuan: e.target.value })} maxLength={40} placeholder="OK, O-B, Paket…"
-                className="h-11 w-full rounded-xl border border-garis bg-white px-3.5 text-[15px] outline-none focus:border-hutan focus:ring-4 focus:ring-hutan/10" />
-              <datalist id="daftar-satuan-baru">{satuan.map((s) => <option key={s} value={s} />)}</datalist></label>
+            <IsianSaran label="Satuan" nilai={f.satuan} ubah={(v) => setF({ ...f, satuan: v })} saran={satuan} maxLength={40} placeholder="OK, O-B, Paket…" />
           </div>
           <IsianAngka label="Harga satuan" awalan="Rp" nilai={f.harga} ubah={(n) => setF({ ...f, harga: n })} />
           <div className="rounded-xl bg-hutan-muda px-4 py-3 text-sm">Jumlah: <b className="angka">{rp(Math.round((f.volume ?? 0) * (f.harga ?? 0)))}</b></div>

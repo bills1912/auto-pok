@@ -6,6 +6,7 @@ import { api, type Peran } from '../lib/api';
 import { useSesi } from '../lib/sesi';
 import { NAMA_AKSI, NAMA_PERAN, tanggal } from '../lib/format';
 import { LatarBuku } from './Masuk';
+import { Pilih, PilihTahun } from '../components/Masukan';
 import { Isian, Jendela, Judul, Kartu, Lencana, Memuat, Tombol, cx, urut, useNotif } from '../components/ui';
 
 /* ================= Riwayat ================= */
@@ -138,8 +139,7 @@ export function Pengaturan() {
               <Isian label="Nama PPK" value={s.namaPpk} disabled={!bolehAtur} maxLength={100} onChange={(e) => setF({ ...f, satker: { ...s, namaPpk: e.target.value } })} />
               <Isian label="NIP PPK" value={s.nipPpk} disabled={!bolehAtur} maxLength={25} onChange={(e) => setF({ ...f, satker: { ...s, nipPpk: e.target.value } })} />
             </div>
-            <Isian label="Tahun anggaran aktif" type="number" min={2000} max={2100} value={f.tahunAktif} disabled={!bolehAtur}
-              onChange={(e) => setF({ ...f, tahunAktif: Number(e.target.value) })} bantuan="Tahun yang dibuka pertama kali saat masuk aplikasi." />
+            <PilihTahun label="Tahun anggaran aktif" nilai={f.tahunAktif} ubah={(n) => setF({ ...f, tahunAktif: n })} disabled={!bolehAtur} bantuan="Tahun yang dibuka pertama kali saat masuk aplikasi." />
             {bolehAtur && <Tombol memuat={m.isPending} onClick={() => m.mutate()}>Simpan pengaturan</Tombol>}
           </div>
         </Kartu>
@@ -149,6 +149,13 @@ export function Pengaturan() {
     </>
   );
 }
+
+const OPSI_PERAN: { nilai: Peran; label: string; keterangan: string }[] = [
+  { nilai: 'admin', label: NAMA_PERAN.admin, keterangan: 'Semua akses + kelola pengguna' },
+  { nilai: 'ppk', label: NAMA_PERAN.ppk, keterangan: 'Ubah draf + menetapkan versi' },
+  { nilai: 'operator', label: NAMA_PERAN.operator, keterangan: 'Unggah PDF, ubah draf, isi realisasi' },
+  { nilai: 'pengamat', label: NAMA_PERAN.pengamat, keterangan: 'Hanya melihat' },
+];
 
 function KelolaPengguna() {
   const { user } = useSesi();
@@ -185,8 +192,7 @@ function KelolaPengguna() {
           <tbody>{q.data?.map((u) => (
             <tr key={u.id} className="border-b border-garis/60">
               <td className="py-2.5 font-semibold">{u.nama}</td><td>{u.username}</td>
-              <td><select value={u.peran} disabled={u.id === user?.id} onChange={(e) => ubah(u, { peran: e.target.value })} className="rounded-lg border border-garis bg-white px-2 py-1 disabled:opacity-60">
-                {Object.entries(NAMA_PERAN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
+              <td><Pilih kecil className="w-[130px]" nilai={u.peran as Peran} disabled={u.id === user?.id} ubah={(v) => ubah(u, { peran: v })} ariaLabel={`Peran ${u.nama}`} opsi={OPSI_PERAN} lebarMenu={240} /></td>
               <td className="text-tinta-2">{tanggal(u.login_terakhir, true)}</td>
               <td>{!u.aktif ? <Lencana warna="merah">Nonaktif</Lencana> : u.terkunci ? <Lencana warna="emas">Terkunci</Lencana> : <Lencana warna="hijau">Aktif</Lencana>}</td>
               <td className="space-x-1 text-right whitespace-nowrap">
@@ -201,9 +207,7 @@ function KelolaPengguna() {
         <div className="space-y-4">
           <Isian label="Nama lengkap" value={baru.nama} onChange={(e) => setBaru({ ...baru, nama: e.target.value })} maxLength={100} />
           <Isian label="Username" value={baru.username} onChange={(e) => setBaru({ ...baru, username: e.target.value.toLowerCase() })} maxLength={30} bantuan="Huruf kecil, angka, titik, atau strip. Contoh: budi.s" />
-          <label className="block"><span className="mb-1.5 block text-[13px] font-semibold">Peran</span>
-            <select value={baru.peran} onChange={(e) => setBaru({ ...baru, peran: e.target.value as Peran })} className="h-11 w-full rounded-xl border border-garis bg-white px-3">
-              {Object.entries(NAMA_PERAN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <Pilih label="Peran" nilai={baru.peran} ubah={(v) => setBaru({ ...baru, peran: v })} opsi={OPSI_PERAN} />
         </div>
       </Jendela>
       <Jendela buka={!!sandi} tutup={() => setSandi(null)} judul="Password sementara" kaki={<Tombol onClick={() => setSandi(null)}>Sudah saya catat</Tombol>}>
