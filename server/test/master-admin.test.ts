@@ -50,7 +50,7 @@ test('akun master lama terhapus; info memuat daftar fitur', async () => {
   assert.equal(n.rows[0].n, 0);
   const r = await master('GET', '/api/master/info').expect(200);
   assert.equal(r.body.multiSatker, true);
-  for (const f of ['statistik', 'log-masuk', 'sesi', 'kunci-integrasi', 'sso-pengguna']) assert.ok(r.body.fitur.includes(f), f);
+  for (const f of ['statistik', 'riwayat', 'log-masuk', 'sesi', 'kunci-integrasi', 'sso-pengguna']) assert.ok(r.body.fitur.includes(f), f);
 });
 
 test('satker baru + admin + statistik per satker', async () => {

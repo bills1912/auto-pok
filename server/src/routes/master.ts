@@ -75,7 +75,7 @@ rMaster.get('/info', async (_req, res) => {
     kolomSatker: { kode: 'Kode satker (6 angka SAKTI)', kodeBps: 'Kode BPS (4 angka)' },
     caraBuatPengguna: 'sandi',
     multiSatker: true,
-    fitur: ['statistik', 'log-masuk', 'sesi', 'kunci-integrasi', 'sso-pengguna'],
+    fitur: ['statistik', 'riwayat', 'log-masuk', 'sesi', 'kunci-integrasi', 'sso-pengguna'],
   });
 });
 
