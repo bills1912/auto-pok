@@ -9,6 +9,7 @@ import { useSesi } from '../lib/sesi';
 import { NAMA_PERAN } from '../lib/format';
 import { cx } from './ui';
 import { Pilih } from './Masukan';
+import Pengaman from './Pengaman';
 
 const TahunCtx = createContext<{ tahun: number; setTahun: (t: number) => void }>(null!);
 export const useTahun = () => useContext(TahunCtx);
@@ -170,12 +171,10 @@ export default function Tata() {
         )}
       </AnimatePresence>
       <main className="min-w-0 flex-1 tekstur">
-        <AnimatePresence mode="wait">
-          <motion.div key={loc.pathname} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.25, ease: [0.2, 0.8, 0.2, 1] }} className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">
-            <Outlet />
-          </motion.div>
-        </AnimatePresence>
+        {/* Animasi masuk halaman memakai CSS: selalu selesai, tidak menunggu halaman sebelumnya (mencegah halaman kosong) */}
+        <div key={loc.pathname} className="animate-halaman mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">
+          <Pengaman kunci={loc.pathname}><Outlet /></Pengaman>
+        </div>
       </main>
     </div>
   );

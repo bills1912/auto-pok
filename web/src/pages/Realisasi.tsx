@@ -77,7 +77,7 @@ function SelRealisasi({ it, bulan, tahun, nilai, totalRealisasi, boleh }: { it: 
       <input aria-label="RPD" placeholder="RPD" value={rpd} disabled={!boleh} inputMode="numeric" onChange={(e) => setRpd(fmt(e.target.value))} onBlur={simpan} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} className={kotak} />
       <input aria-label="Realisasi" placeholder="Realisasi" value={real} disabled={!boleh} inputMode="numeric" onChange={(e) => setReal(fmt(e.target.value))} onBlur={simpan} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} className={kotak} />
       <span className={cx('text-right text-[12px] angka', sisa < 0 ? 'font-bold text-bata' : 'text-tinta-2')} title="Sisa pagu setelah seluruh realisasi">{rupiah(sisa)}</span>
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="popLayout">
         {status === 'simpan' && <motion.span key="s" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><Loader2 className="size-3.5 animate-spin text-tinta-2" /></motion.span>}
         {status === 'ok' && <motion.span key="o" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ opacity: 0 }}><Check className="size-4 text-daun" /></motion.span>}
         {status === 'diam' && <span key="d" />}

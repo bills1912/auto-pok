@@ -27,12 +27,17 @@
   --color-ungu-muda: #ebe3f6;
 
   --animate-masuk: masuk 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-halaman: halaman 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-kilau: kilau 1.2s ease-out both;
   --animate-pindai: pindai 1.6s ease-in-out infinite;
 }
 
 @keyframes masuk {
   from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes halaman {
+  from { opacity: 0.001; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
 @keyframes kilau {

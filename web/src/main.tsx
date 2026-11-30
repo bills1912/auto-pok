@@ -2,7 +2,6 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'motion/react';
 import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/fraunces';
 import './index.css';
@@ -10,6 +9,7 @@ import { ApiError } from './lib/api';
 import { PenyediaSesi, useSesi } from './lib/sesi';
 import { PenyediaNotif, Memuat } from './components/ui';
 import Tata, { PenyediaTahun } from './components/Tata';
+import Pengaman from './components/Pengaman';
 import Masuk from './pages/Masuk';
 import Beranda from './pages/Beranda';
 import Pok from './pages/Pok';
@@ -29,13 +29,13 @@ function Aplikasi() {
   const { user, siap } = useSesi();
   if (!siap) return <div className="grid min-h-svh place-items-center"><Memuat teks="Menyiapkan…" /></div>;
   return (
-    <AnimatePresence mode="wait">
+    <>
       {!user ? (
-        <motion.div key="masuk" exit={{ opacity: 0 }}><Masuk /></motion.div>
+        <div key="masuk"><Masuk /></div>
       ) : user.wajibGantiPassword ? (
-        <motion.div key="ganti" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><WajibGanti /></motion.div>
+        <div key="ganti" className="animate-halaman"><WajibGanti /></div>
       ) : (
-        <motion.div key="app" initial={{ opacity: 0, scale: 0.99 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4 }}>
+        <div key="app" className="animate-halaman">
           <PenyediaTahun>
             <Routes>
               <Route element={<Tata />}>
@@ -52,9 +52,9 @@ function Aplikasi() {
             </Routes>
             <CapPenetapan />
           </PenyediaTahun>
-        </motion.div>
+        </div>
       )}
-    </AnimatePresence>
+    </>
   );
 }
 
@@ -62,11 +62,13 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>
       <BrowserRouter>
-        <PenyediaNotif>
-          <PenyediaSesi>
-            <Aplikasi />
-          </PenyediaSesi>
-        </PenyediaNotif>
+        <Pengaman>
+          <PenyediaNotif>
+            <PenyediaSesi>
+              <Aplikasi />
+            </PenyediaSesi>
+          </PenyediaNotif>
+        </Pengaman>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

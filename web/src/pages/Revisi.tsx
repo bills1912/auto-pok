@@ -232,7 +232,7 @@ function JendelaUnggah({ buka, tutup, selesai }: { buka: boolean; tutup: () => v
         <Tombol varian="kedua" onClick={() => setTahap('pilih')}>Ganti file</Tombol>
         <Tombol memuat={simpan.isPending} disabled={!!s.adaDraf} onClick={() => simpan.mutate()} ikon={<ArrowRight className="size-4" />}>Simpan sebagai draf</Tombol>
       </>}>
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="popLayout">
         {tahap === 'pilih' && (
           <motion.div key="pilih" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
             <motion.button type="button" onClick={() => input.current?.click()}

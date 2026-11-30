@@ -236,7 +236,7 @@ export default function Masuk() {
                 ) : (
                   <div className="flex items-center gap-2">
                     <div className="relative h-14 w-[170px] shrink-0 overflow-hidden rounded-xl border border-garis bg-[#f4f1ea]">
-                      <AnimatePresence mode="wait">
+                      <AnimatePresence mode="popLayout">
                         {captcha?.mode === 'gambar' ? (
                           <motion.img key={captcha.id} initial={{ opacity: 0, rotateX: 90 }} animate={{ opacity: 1, rotateX: 0 }} exit={{ opacity: 0, rotateX: -90 }}
                             src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(captcha.svg)} alt="Kode CAPTCHA" className="h-full w-full select-none" draggable={false} />

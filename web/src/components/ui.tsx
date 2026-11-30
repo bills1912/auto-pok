@@ -107,7 +107,7 @@ export function Isian({ label, bantuan, className, sandi, ...p }: InputHTMLAttri
           <motion.button type="button" whileTap={{ scale: 0.85 }} onClick={() => setLihat(!lihat)}
             className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-tinta-2 hover:bg-kertas-2 hover:text-tinta"
             aria-label={lihat ? 'Sembunyikan password' : 'Tampilkan password'} title={lihat ? 'Sembunyikan' : 'Tampilkan'}>
-            <AnimatePresence mode="wait" initial={false}>
+            <AnimatePresence mode="popLayout" initial={false}>
               <motion.span key={lihat ? 'a' : 'b'} initial={{ opacity: 0, rotate: -45, scale: 0.6 }} animate={{ opacity: 1, rotate: 0, scale: 1 }} exit={{ opacity: 0, rotate: 45, scale: 0.6 }} transition={{ duration: 0.15 }}>
                 {lihat ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </motion.span>
