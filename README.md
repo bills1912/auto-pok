@@ -68,3 +68,6 @@ Uji: `DATABASE_URL=<database-uji-kosong> npm test`
 
 ---
 © 2026 Bill Van Ricardo Zalukhu · github.com/bills1912
+
+## Versi
+Nomor versi ada di `package.json` (akar repo) → chip di kaki halaman, `web/dist/versi.json`, dan `versi` di `/api/master/info` (tampil di Master Admin). Naikkan juga di `web/package.json` dan `server/package.json` agar seragam.

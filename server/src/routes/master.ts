@@ -17,6 +17,7 @@
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { z } from 'zod';
 import { one, q } from '../db.js';
 import { config } from '../config.js';
@@ -58,11 +59,22 @@ const sandiSementara = () => {
 export const rMaster = Router();
 rMaster.use(express.raw({ type: '*/*', limit: '200kb' }), wajibTandaMaster);
 
+
+/** Versi aplikasi (dari "version" di package.json) + kode commit build Railway — ditampilkan sebagai chip di Master Admin. */
+const VERSI = (() => {
+  for (const p of ['../../../web/dist/versi.json', '../../../package.json']) {
+    try { const v = JSON.parse(fs.readFileSync(new URL(p, import.meta.url), 'utf8')); if (v.versi || v.version) return String(v.versi ?? v.version); } catch { /* coba berikutnya */ }
+  }
+  return null;
+})();
+const KOMIT = (process.env.RAILWAY_GIT_COMMIT_SHA ?? '').slice(0, 7) || null;
+
 rMaster.get('/info', async (_req, res) => {
   const n = await one<any>(`SELECT (SELECT count(*)::int FROM satker) satker, (SELECT count(*)::int FROM satker WHERE aktif) satker_aktif,
     (SELECT count(*)::int FROM users) pengguna,
     (SELECT max(waktu) FROM audit_log) aktivitas_terakhir`);
   res.json({
+    versi: VERSI, komit: KOMIT,
     aplikasi: 'auto-pok', nama: 'Auto POK', protokol: 1,
     keterangan: 'Pengelolaan POK: impor PDF SAKTI, revisi, penetapan, RPD & realisasi',
     peran: [
