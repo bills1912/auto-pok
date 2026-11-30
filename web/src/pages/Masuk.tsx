@@ -4,6 +4,7 @@ import { Eye, EyeOff, KeyRound, Loader2, RefreshCw, ShieldCheck, User as UserIco
 import { api, ApiError, type User } from '../lib/api';
 import { useSesi } from '../lib/sesi';
 import { Tombol, cx } from '../components/ui';
+import { Kredit } from '../components/Kredit';
 
 /* ------------------------------------------------------------------ */
 /* Animasi: lembar kertas kerja yang terisi sendiri lalu "dicap"       */
@@ -278,6 +279,7 @@ export default function Masuk() {
             </AnimatePresence>
           </motion.div>
           <p className="mt-5 text-center text-[11px] text-kertas/60">Akses dibatasi untuk pegawai berwenang. Setiap aktivitas tercatat.</p>
+          <Kredit gelap className="mt-4" />
         </motion.div>
       </div>
     </div>

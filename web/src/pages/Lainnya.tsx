@@ -8,6 +8,7 @@ import { NAMA_AKSI, NAMA_PERAN, tanggal } from '../lib/format';
 import { LatarBuku } from './Masuk';
 import { Pilih, PilihTahun } from '../components/Masukan';
 import { Isian, Jendela, Judul, Kartu, Lencana, Memuat, Tombol, cx, urut, useNotif } from '../components/ui';
+import { Kredit } from '../components/Kredit';
 
 /* ================= Riwayat ================= */
 export function Riwayat() {
@@ -106,6 +107,7 @@ export function WajibGanti() {
           <button onClick={() => keluar()} className="mt-4 text-sm text-tinta-2 underline hover:text-tinta">Keluar</button>
         </Kartu>
         <p className="mt-5 text-center text-[11px] text-kertas/60">Gunakan password yang hanya Anda ketahui. Jangan bagikan ke siapa pun.</p>
+        <Kredit gelap className="mt-4" />
       </motion.div>
     </div>
   );

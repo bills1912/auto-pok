@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { useSesi } from '../lib/sesi';
 import { Kartu, Memuat, cx, useNotif } from '../components/ui';
 import { LatarBuku } from './Masuk';
+import { Kredit } from '../components/Kredit';
 
 export interface SatkerRingkas { id: number; kode: string; kode_bps: string; nama: string; aktif: boolean; jumlah_pengguna: number; jumlah_versi: number }
 
@@ -62,6 +63,7 @@ export default function PilihSatker() {
           )}
         </Kartu>
         <button onClick={() => keluar()} className="mx-auto mt-5 block text-sm text-kertas/70 underline hover:text-kertas">Keluar</button>
+        <Kredit gelap className="mt-6" />
       </div>
     </div>
   );
