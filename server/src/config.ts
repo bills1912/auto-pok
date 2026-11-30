@@ -11,6 +11,11 @@ export const config = {
   /** Akun admin pertama. Hanya dipakai saat database masih kosong. */
   adminUsername: (env.ADMIN_USERNAME || 'admin').toLowerCase(),
   adminPassword: env.ADMIN_PASSWORD || '',
+  /**
+   * Reset darurat password admin (bila lupa). Isi dengan password sementara baru,
+   * aplikasi akan memulai ulang dan menerapkannya SATU KALI. Hapus lagi setelah berhasil masuk.
+   */
+  resetAdminPassword: env.RESET_ADMIN_PASSWORD || '',
   /** Opsional: Cloudflare Turnstile. Jika kosong, dipakai CAPTCHA gambar bawaan. */
   turnstileSiteKey: env.TURNSTILE_SITE_KEY || '',
   turnstileSecret: env.TURNSTILE_SECRET_KEY || '',

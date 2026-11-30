@@ -145,6 +145,34 @@ export async function migrate() {
     console.log(`[auto-pok] Akun admin pertama dibuat: "${config.adminUsername}".` +
       (dibuatAcak ? ` Password sementara: ${pw}  (segera ganti setelah login)` : ' Password dari variabel ADMIN_PASSWORD.'));
   }
+  await resetDarurat();
   const tahun = await one('SELECT 1 FROM settings WHERE key = $1', ['tahun_aktif']);
   if (!tahun) await pool.query(`INSERT INTO settings (key, value) VALUES ('tahun_aktif', $1)`, [JSON.stringify(new Date().getFullYear() + 1)]);
+}
+
+/**
+ * Reset darurat password admin lewat variabel RESET_ADMIN_PASSWORD.
+ * Hanya diterapkan sekali untuk setiap nilai yang berbeda (aman bila variabel lupa dihapus),
+ * akun dibuka kuncinya, wajib ganti password saat masuk, semua sesinya diakhiri, dan dicatat di riwayat.
+ */
+async function resetDarurat() {
+  const pw = config.resetAdminPassword;
+  if (!pw) return;
+  if (pw.length < 10) { console.log('[auto-pok] RESET_ADMIN_PASSWORD diabaikan: minimal 10 karakter.'); return; }
+  const sidik = crypto.createHash('sha256').update('reset:' + pw).digest('hex');
+  const lalu = await one<{ value: string }>(`SELECT value FROM settings WHERE key = 'reset_admin_terakhir'`);
+  if (lalu?.value === sidik) {
+    console.log('[auto-pok] RESET_ADMIN_PASSWORD sudah pernah diterapkan. Hapus variabel ini dari Railway.');
+    return;
+  }
+  const u = await one<{ id: number }>('SELECT id FROM users WHERE username = $1', [config.adminUsername]);
+  if (!u) { console.log(`[auto-pok] RESET_ADMIN_PASSWORD: akun "${config.adminUsername}" tidak ditemukan.`); return; }
+  await pool.query(
+    `UPDATE users SET password_hash = $2, wajib_ganti_password = TRUE, aktif = TRUE, peran = 'admin', gagal_login = 0, terkunci_sampai = NULL WHERE id = $1`,
+    [u.id, await bcrypt.hash(pw, 12)]);
+  await pool.query('DELETE FROM sessions WHERE user_id = $1', [u.id]);
+  await pool.query(`INSERT INTO settings (key, value) VALUES ('reset_admin_terakhir', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(sidik)]);
+  await pool.query(`INSERT INTO audit_log (user_id, username, aksi, objek, detail) VALUES ($1, $2, 'reset_darurat_admin', $3, NULL)`,
+    [u.id, config.adminUsername, 'user:' + u.id]);
+  console.log(`[auto-pok] Password akun "${config.adminUsername}" telah direset lewat RESET_ADMIN_PASSWORD. Masuk, ganti password, lalu HAPUS variabel ini.`);
 }

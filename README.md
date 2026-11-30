@@ -52,6 +52,7 @@ Uji: `DATABASE_URL=<database-uji-kosong> npm test`
 | `NODE_ENV` | ya | `production` |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | tidak | Akun admin pertama (hanya saat database kosong). Jika password kosong, dibuat acak dan ditulis di log |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | tidak | Aktifkan Cloudflare Turnstile menggantikan CAPTCHA gambar |
+| `RESET_ADMIN_PASSWORD` | tidak | Reset darurat password akun admin (sekali pakai). Hapus setelah berhasil masuk |
 | `SESSION_IDLE_MINUTES` | tidak | Default 30 |
 | `ALLOWED_ORIGINS` | tidak | Domain tambahan (mis. domain kustom), dipisah koma |
 

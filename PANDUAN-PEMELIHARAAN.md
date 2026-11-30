@@ -31,10 +31,18 @@ Sebagai cadangan tambahan, unduh Excel setiap versi yang ditetapkan (tombol Exce
 3. Lihat tab **Logs** untuk pesan berbahasa Indonesia yang diawali `[auto-pok]` atau `[galat]`.
 4. Pastikan layanan **Postgres** berstatus aktif.
 
-## 5. Mengatur ulang admin (darurat)
+## 5. Lupa password admin (reset darurat)
 
-Railway → layanan **Postgres** → tab **Data** → tabel `users` → ubah kolom `terkunci_sampai` menjadi kosong dan `aktif` menjadi `true` untuk akun admin.
-Jika password admin hilang: minta admin lain mereset. Jika tidak ada sama sekali, hubungi pembuat aplikasi.
+Jika masih ada admin lain: minta admin tersebut menekan **Reset password** di Pengaturan → Pengguna.
+
+Jika tidak ada admin lain yang bisa masuk:
+1. Railway → proyek **auto-pok** → layanan **auto-pok** → **Variables** → **New Variable**.
+2. Nama: `RESET_ADMIN_PASSWORD`, nilai: password sementara baru (minimal 10 karakter, mis. `Sementara2027`). Simpan / klik **Deploy** bila diminta.
+3. Tunggu ±2 menit sampai aplikasi menyala ulang, lalu masuk dengan username `admin` dan password sementara tadi.
+4. Aplikasi meminta Anda membuat password baru.
+5. **Hapus** variabel `RESET_ADMIN_PASSWORD` dari Railway.
+
+Catatan: reset hanya diterapkan sekali untuk setiap nilai (aman bila lupa dihapus), kunci akun ikut dibuka, semua sesi lama diakhiri, dan kejadian ini tercatat di Riwayat Aktivitas. Untuk mereset lagi di kemudian hari, gunakan nilai yang berbeda.
 
 ## 6. Mengaktifkan Cloudflare Turnstile (opsional)
 
