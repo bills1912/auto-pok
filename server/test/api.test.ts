@@ -20,7 +20,8 @@ await migrate();
 const app = buatApp();
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const ORIGIN = 'http://127.0.0.1';
-const PDF = process.env.POK_PDF || '/mnt/user-data/uploads/b4b960b7-RINCIAN_KERTAS_KERJA_SATKER_7.pdf';
+const PDF = process.env.POK_PDF || ''; // jalur ke contoh PDF POK (tidak disimpan di repo)
+if (!PDF) throw new Error('Isi POK_PDF dengan jalur file PDF POK contoh.');
 
 const ag = () => request.agent(app).set('User-Agent', UA).set('Host', '127.0.0.1').set('Origin', ORIGIN);
 
@@ -119,9 +120,9 @@ test('impor PDF POK: periksa → simpan → tetapkan', async () => {
   const r = await a.post('/api/versi/impor/periksa').set('X-CSRF-Token', csrf).attach('file', fs.readFileSync(PDF), 'POK.pdf').expect(200);
   const s = r.body.ringkasan;
   assert.equal(s.tahun, 2027);
-  assert.equal(s.kodeSatker, '673517');
-  assert.equal(s.alokasi, 7263748000);
-  assert.equal(s.totalDetail, 7263748000);
+  assert.match(s.kodeSatker, /^\d{6}$/);
+  assert.ok(s.alokasi > 0);
+  assert.equal(s.totalDetail, s.alokasi);
   assert.equal(s.peringatan.length, 0);
   assert.equal(s.jenis, 'penetapan');
   const sv = await a.post('/api/versi/impor/simpan').set('X-CSRF-Token', csrf).send({ token: r.body.token, catatan: 'POK awal' }).expect(200);
@@ -129,11 +130,11 @@ test('impor PDF POK: periksa → simpan → tetapkan', async () => {
   // token tidak bisa dipakai dua kali
   await a.post('/api/versi/impor/simpan').set('X-CSRF-Token', csrf).send({ token: r.body.token }).expect(410);
   const v = await a.get(`/api/versi/${versiId}`).expect(200);
-  assert.equal(v.body.items.length, 990);
+  assert.equal(v.body.items.length, s.jumlahBaris);
   await a.post(`/api/versi/${versiId}/tetapkan`).set('X-CSRF-Token', csrf).expect(200);
   const l = await a.get('/api/versi?tahun=2027').expect(200);
   assert.equal(l.body.berlakuId, versiId);
-  assert.equal(Number(l.body.versi[0].total), 7263748000);
+  assert.equal(Number(l.body.versi[0].total), s.alokasi);
 });
 
 test('versi final terkunci; revisi manual + perbandingan', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from 'motion/react';
 import { Eye, EyeOff, KeyRound, Loader2, RefreshCw, ShieldCheck, User as UserIcon } from 'lucide-react';
 import { api, ApiError, type User } from '../lib/api';
@@ -8,18 +8,17 @@ import { Tombol, cx } from '../components/ui';
 /* ------------------------------------------------------------------ */
 /* Animasi: lembar kertas kerja yang terisi sendiri lalu "dicap"       */
 /* ------------------------------------------------------------------ */
-const BARIS_CONTOH = [
-  { k: '054.01.GG', w: 72, n: '3.648.729.000', d: 0 },
-  { k: '2896', w: 58, n: '6.992.000', d: 1 },
-  { k: '2896.BMA', w: 50, n: '6.992.000', d: 2 },
-  { k: '051', w: 44, n: '680.000', d: 3 },
-  { k: '524113', w: 54, n: '680.000', d: 4 },
-  { k: '—', w: 62, n: '340.000', d: 5 },
-  { k: '—', w: 48, n: '340.000', d: 5 },
-  { k: '2897', w: 66, n: '14.304.000', d: 1 },
-  { k: '2897.FAE', w: 52, n: '6.354.000', d: 2 },
-  { k: '521211', w: 40, n: '2.320.000', d: 4 },
+// Angka & kode di animasi ini ACAK (bukan data POK asli) dan berganti tiap siklus.
+const POLA_BARIS = [
+  { d: 0, w: 72 }, { d: 1, w: 58 }, { d: 2, w: 50 }, { d: 3, w: 44 }, { d: 4, w: 54 },
+  { d: 5, w: 62 }, { d: 5, w: 48 }, { d: 1, w: 66 }, { d: 2, w: 52 }, { d: 4, w: 40 },
 ];
+const acak = (min: number, max: number) => Math.floor(min + Math.random() * (max - min));
+const ribuan = (n: number) => n.toLocaleString('id-ID');
+const KODE_SAMARAN = ['XXX.XX.XX', 'XXXX', 'XXXX.XXX', 'XXX', 'XXXXXX', '—', '—', 'XXXX', 'XXXX.XXX', 'XXXXXX'];
+function buatBarisAcak() {
+  return POLA_BARIS.map((p, i) => ({ ...p, k: KODE_SAMARAN[i], n: ribuan(acak(1, 999) * (p.d < 2 ? 1_000_000 : 1_000)) }));
+}
 
 function AngkaBergulir({ teks, mulai }: { teks: string; mulai: number }) {
   return (
@@ -34,6 +33,8 @@ function AngkaBergulir({ teks, mulai }: { teks: string; mulai: number }) {
 }
 
 function LembarKerja({ siklus }: { siklus: number }) {
+  const BARIS_CONTOH = useMemo(() => buatBarisAcak(), [siklus]);
+  const total = useMemo(() => ribuan(acak(1, 99) * 100_000_000 + acak(0, 999) * 1_000), [siklus]);
   const mx = useMotionValue(0); const my = useMotionValue(0);
   const rx = useSpring(useTransform(my, [-1, 1], [7, -7]), { stiffness: 80, damping: 18 });
   const ry = useSpring(useTransform(mx, [-1, 1], [-9, 9]), { stiffness: 80, damping: 18 });
@@ -41,7 +42,7 @@ function LembarKerja({ siklus }: { siklus: number }) {
     const h = (e: PointerEvent) => { mx.set((e.clientX / window.innerWidth) * 2 - 1); my.set((e.clientY / window.innerHeight) * 2 - 1); };
     window.addEventListener('pointermove', h); return () => window.removeEventListener('pointermove', h);
   }, [mx, my]);
-  const akhir = 0.4 + BARIS_CONTOH.length * 0.32;
+  const akhir = 0.4 + POLA_BARIS.length * 0.32;
   return (
     <motion.div style={{ rotateX: rx, rotateY: ry, transformPerspective: 1200 }} className="relative w-full max-w-[440px]">
       {/* lembar di belakang */}
@@ -84,7 +85,7 @@ function LembarKerja({ siklus }: { siklus: number }) {
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-bold tracking-[0.18em] text-tinta-2">ALOKASI</span>
           <motion.span initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: akhir + 0.5 }}
-            className="font-display text-xl font-semibold text-hutan angka">Rp 7.263.748.000</motion.span>
+            className="font-display text-xl font-semibold text-hutan angka">Rp {total}</motion.span>
         </div>
         {/* cap "DITETAPKAN" */}
         <motion.div className="pointer-events-none absolute bottom-[68px] left-[34%]"
