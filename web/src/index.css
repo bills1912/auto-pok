@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+
+/*
+ * WARNA & HURUF APLIKASI
+ * Ubah nilai di bawah ini untuk mengganti tema seluruh aplikasi.
+ */
+@theme {
+  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Fraunces Variable', Georgia, serif;
+
+  --color-kertas: #f5f1e8;   /* latar */
+  --color-kertas-2: #ece5d6; /* latar sekunder */
+  --color-kartu: #fffdf8;    /* kartu */
+  --color-garis: #e0d7c5;    /* garis */
+  --color-tinta: #1d2b24;    /* teks utama */
+  --color-tinta-2: #5b665f;  /* teks sekunder */
+  --color-hutan: #22473a;    /* warna utama */
+  --color-hutan-2: #2f6150;
+  --color-hutan-muda: #dce9e1;
+  --color-kuningan: #b8862f; /* aksen */
+  --color-kuningan-muda: #f6e9cc;
+  --color-bata: #b4513a;     /* berkurang / bahaya */
+  --color-bata-muda: #f8e1da;
+  --color-daun: #3a855a;     /* bertambah / berhasil */
+  --color-daun-muda: #dcf0e2;
+  --color-ungu: #6b4fa0;     /* blokir */
+  --color-ungu-muda: #ebe3f6;
+
+  --animate-masuk: masuk 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-kilau: kilau 1.2s ease-out both;
+  --animate-pindai: pindai 1.6s ease-in-out infinite;
+}
+
+@keyframes masuk {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes kilau {
+  0% { background-color: color-mix(in srgb, var(--color-kuningan) 35%, transparent); }
+  100% { background-color: transparent; }
+}
+@keyframes pindai {
+  0% { transform: translateY(-10%); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(1100%); opacity: 0; }
+}
+
+html { -webkit-font-smoothing: antialiased; }
+body {
+  @apply bg-kertas text-tinta font-sans;
+  font-feature-settings: 'cv11', 'ss01';
+}
+.angka { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+/* Tekstur kertas halus */
+.tekstur {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgb(29 43 36 / 0.045) 1px, transparent 0);
+  background-size: 18px 18px;
+}
+
+::selection { background: var(--color-kuningan-muda); }
+
+*:focus-visible { outline: 2px solid var(--color-kuningan); outline-offset: 2px; border-radius: 6px; }
+input:focus-visible, textarea:focus-visible { outline: none; }
+
+/* Scrollbar lembut */
+* { scrollbar-width: thin; scrollbar-color: var(--color-garis) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+@media print {
+  aside, .no-print { display: none !important; }
+  body { background: white; }
+}

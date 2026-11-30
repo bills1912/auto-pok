@@ -1,0 +1,204 @@
+import { useEffect, useState } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { Copy, KeyRound, Search, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { api, type Peran } from '../lib/api';
+import { useSesi } from '../lib/sesi';
+import { NAMA_AKSI, NAMA_PERAN, tanggal } from '../lib/format';
+import { Isian, Jendela, Judul, Kartu, Lencana, Memuat, Tombol, cx, urut, useNotif } from '../components/ui';
+
+/* ================= Riwayat ================= */
+export function Riwayat() {
+  const [hal, setHal] = useState(1);
+  const [cari, setCari] = useState('');
+  const [cariAktif, setCariAktif] = useState('');
+  useEffect(() => { const t = setTimeout(() => { setCariAktif(cari); setHal(1); }, 350); return () => clearTimeout(t); }, [cari]);
+  const q = useQuery({ queryKey: ['riwayat', hal, cariAktif], placeholderData: keepPreviousData,
+    queryFn: () => api<{ baris: any[] }>(`/riwayat?hal=${hal}&cari=${encodeURIComponent(cariAktif)}`) });
+  const ringkasDetail = (a: string, d: any) => {
+    if (!d) return '';
+    if (a === 'ubah_baris') return `${d.sebelum?.uraian ?? ''}: ${(d.sebelum?.jumlah ?? 0).toLocaleString('id-ID')} → ${(d.sesudah?.jumlah ?? 0).toLocaleString('id-ID')}`;
+    if (a === 'isi_realisasi') return `${d.uraian} · bulan ${d.bulan}: RPD ${Number(d.rpd).toLocaleString('id-ID')}, realisasi ${Number(d.realisasi).toLocaleString('id-ID')}`;
+    if (a === 'impor_pdf') return `${d.file} · ${d.baris} baris · Rp ${Number(d.total).toLocaleString('id-ID')}`;
+    if (d.uraian) return d.uraian; if (d.nama) return d.nama; if (d.username) return d.username;
+    return '';
+  };
+  return (
+    <>
+      <Judul judul="Riwayat Aktivitas" sub="Setiap perubahan, login, dan unduhan tercatat dan tidak dapat diubah." />
+      <div className="mb-3 flex h-10 max-w-sm items-center gap-2 rounded-xl border border-garis bg-white px-3">
+        <Search className="size-4 text-tinta-2" /><input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari pengguna, aksi, atau isi…" className="h-full w-full bg-transparent text-sm outline-none" />
+      </div>
+      <Kartu className="overflow-x-auto">
+        {q.isLoading ? <Memuat /> : (
+          <table className="w-full min-w-[760px] text-[13px]">
+            <thead><tr className="border-b border-garis text-left text-xs text-tinta-2"><th className="px-4 py-3">Waktu</th><th className="px-4 py-3">Pengguna</th><th className="px-4 py-3">Aksi</th><th className="px-4 py-3">Keterangan</th><th className="px-4 py-3">IP</th></tr></thead>
+            <tbody>{q.data?.baris.map((b, i) => (
+              <motion.tr key={b.id} {...urut(i)} className="border-b border-garis/60">
+                <td className="px-4 py-2.5 whitespace-nowrap text-tinta-2">{tanggal(b.waktu, true)}</td>
+                <td className="px-4 py-2.5 font-semibold">{b.username ?? '-'}</td>
+                <td className="px-4 py-2.5"><Lencana warna={/gagal|kunci|ditolak/.test(b.aksi) ? 'merah' : /tetapkan/.test(b.aksi) ? 'hijau' : /hapus/.test(b.aksi) ? 'emas' : 'abu'}>{NAMA_AKSI[b.aksi] ?? b.aksi}</Lencana></td>
+                <td className="max-w-[420px] truncate px-4 py-2.5 text-tinta-2" title={ringkasDetail(b.aksi, b.detail)}>{ringkasDetail(b.aksi, b.detail)}</td>
+                <td className="px-4 py-2.5 text-xs text-tinta-2">{b.ip}</td>
+              </motion.tr>
+            ))}</tbody>
+          </table>
+        )}
+      </Kartu>
+      <div className="mt-3 flex items-center gap-2">
+        <Tombol kecil varian="kedua" disabled={hal <= 1} onClick={() => setHal(hal - 1)}>Sebelumnya</Tombol>
+        <span className="text-sm text-tinta-2">Halaman {hal}</span>
+        <Tombol kecil varian="kedua" disabled={(q.data?.baris.length ?? 0) < 50} onClick={() => setHal(hal + 1)}>Berikutnya</Tombol>
+      </div>
+    </>
+  );
+}
+
+/* ================= Ganti password ================= */
+export function FormGantiPassword({ wajib }: { wajib?: boolean }) {
+  const { segarkan } = useSesi();
+  const { beri } = useNotif();
+  const [f, setF] = useState({ lama: '', baru: '', ulang: '' });
+  const kuat = f.baru.length >= 10 && /[A-Za-z]/.test(f.baru) && /\d/.test(f.baru);
+  const m = useMutation({
+    mutationFn: () => api('/auth/ganti-password', { body: { passwordLama: f.lama, passwordBaru: f.baru } }),
+    onSuccess: async () => { beri('Password berhasil diganti.'); setF({ lama: '', baru: '', ulang: '' }); await segarkan(); },
+    onError: (e: Error) => beri(e.message, 'galat'),
+  });
+  const syarat = [['Minimal 10 karakter', f.baru.length >= 10], ['Mengandung huruf', /[A-Za-z]/.test(f.baru)], ['Mengandung angka', /\d/.test(f.baru)], ['Kedua isian sama', f.baru !== '' && f.baru === f.ulang]] as const;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} className="space-y-4">
+      {wajib && <p className="rounded-xl bg-kuningan-muda px-4 py-3 text-sm text-[#8a6320]">Demi keamanan, silakan ganti password sementara Anda sebelum mulai menggunakan aplikasi.</p>}
+      <Isian label="Password saat ini" type="password" autoComplete="current-password" value={f.lama} onChange={(e) => setF({ ...f, lama: e.target.value })} />
+      <Isian label="Password baru" type="password" autoComplete="new-password" value={f.baru} onChange={(e) => setF({ ...f, baru: e.target.value })} />
+      <Isian label="Ulangi password baru" type="password" autoComplete="new-password" value={f.ulang} onChange={(e) => setF({ ...f, ulang: e.target.value })} />
+      <ul className="grid grid-cols-2 gap-1.5 text-xs">{syarat.map(([t, ok]) => (
+        <li key={t} className={cx('flex items-center gap-1.5 transition-colors', ok ? 'text-daun' : 'text-tinta-2')}>
+          <motion.span animate={{ scale: ok ? [1, 1.4, 1] : 1 }} className={cx('grid size-4 place-items-center rounded-full text-[9px] font-bold', ok ? 'bg-daun text-white' : 'bg-kertas-2')}>{ok ? '✓' : ''}</motion.span>{t}</li>))}</ul>
+      <Tombol type="submit" memuat={m.isPending} disabled={!kuat || f.baru !== f.ulang || !f.lama} ikon={<KeyRound className="size-4" />}>Ganti password</Tombol>
+    </form>
+  );
+}
+
+export function WajibGanti() {
+  const { user, keluar } = useSesi();
+  return (
+    <div className="grid min-h-svh place-items-center bg-hutan p-5">
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
+        <Kartu className="p-7">
+          <div className="mb-5 flex items-center gap-3"><span className="grid size-11 place-items-center rounded-2xl bg-hutan-muda text-hutan"><ShieldCheck className="size-6" /></span>
+            <div><h1 className="font-display text-2xl font-semibold">Halo, {user?.nama}</h1><p className="text-sm text-tinta-2">Satu langkah lagi sebelum mulai.</p></div></div>
+          <FormGantiPassword wajib />
+          <button onClick={() => keluar()} className="mt-4 text-sm text-tinta-2 underline">Keluar</button>
+        </Kartu>
+      </motion.div>
+    </div>
+  );
+}
+
+/* ================= Pengaturan ================= */
+export function Pengaturan() {
+  const { user } = useSesi();
+  const { beri } = useNotif();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['pengaturan'], queryFn: () => api<{ tahunAktif: number; satker: { kode: string; nama: string; kota: string; namaPpk: string; nipPpk: string } }>('/pengaturan') });
+  const [f, setF] = useState<{ tahunAktif: number; satker: { kode: string; nama: string; kota: string; namaPpk: string; nipPpk: string } } | null>(null);
+  useEffect(() => { if (q.data) setF(q.data); }, [q.data]);
+  const bolehAtur = user?.peran === 'admin' || user?.peran === 'ppk';
+  const m = useMutation({ mutationFn: () => api('/pengaturan', { method: 'PUT', body: f }), onSuccess: () => { beri('Pengaturan disimpan.'); qc.invalidateQueries(); }, onError: (e: Error) => beri(e.message, 'galat') });
+  if (!f) return <Memuat />;
+  const s = f.satker;
+  return (
+    <>
+      <Judul judul="Pengaturan" />
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Kartu className="p-6">
+          <h3 className="mb-4 font-display text-lg font-semibold">Profil satker</h3>
+          <div className="space-y-4">
+            <div className="grid grid-cols-[120px_1fr] gap-3">
+              <Isian label="Kode satker" value={s.kode} disabled={!bolehAtur} maxLength={10} onChange={(e) => setF({ ...f, satker: { ...s, kode: e.target.value } })} />
+              <Isian label="Nama satker" value={s.nama} disabled={!bolehAtur} maxLength={150} onChange={(e) => setF({ ...f, satker: { ...s, nama: e.target.value } })} />
+            </div>
+            <Isian label="Kota (untuk tanda tangan)" value={s.kota} disabled={!bolehAtur} maxLength={60} onChange={(e) => setF({ ...f, satker: { ...s, kota: e.target.value } })} />
+            <div className="grid grid-cols-2 gap-3">
+              <Isian label="Nama PPK" value={s.namaPpk} disabled={!bolehAtur} maxLength={100} onChange={(e) => setF({ ...f, satker: { ...s, namaPpk: e.target.value } })} />
+              <Isian label="NIP PPK" value={s.nipPpk} disabled={!bolehAtur} maxLength={25} onChange={(e) => setF({ ...f, satker: { ...s, nipPpk: e.target.value } })} />
+            </div>
+            <Isian label="Tahun anggaran aktif" type="number" min={2000} max={2100} value={f.tahunAktif} disabled={!bolehAtur}
+              onChange={(e) => setF({ ...f, tahunAktif: Number(e.target.value) })} bantuan="Tahun yang dibuka pertama kali saat masuk aplikasi." />
+            {bolehAtur && <Tombol memuat={m.isPending} onClick={() => m.mutate()}>Simpan pengaturan</Tombol>}
+          </div>
+        </Kartu>
+        <Kartu className="p-6"><h3 className="mb-4 font-display text-lg font-semibold">Ganti password</h3><FormGantiPassword /></Kartu>
+      </div>
+      {user?.peran === 'admin' && <KelolaPengguna />}
+    </>
+  );
+}
+
+function KelolaPengguna() {
+  const { user } = useSesi();
+  const { beri, tanya } = useNotif();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['pengguna'], queryFn: () => api<any[]>('/pengguna') });
+  const [buka, setBuka] = useState(false);
+  const [baru, setBaru] = useState({ username: '', nama: '', peran: 'operator' as Peran });
+  const [sandi, setSandi] = useState<{ username: string; pw: string } | null>(null);
+  const tambah = useMutation({
+    mutationFn: () => api<{ passwordSementara: string }>('/pengguna', { body: baru }),
+    onSuccess: (r) => { setBuka(false); setSandi({ username: baru.username, pw: r.passwordSementara }); setBaru({ username: '', nama: '', peran: 'operator' }); qc.invalidateQueries({ queryKey: ['pengguna'] }); },
+    onError: (e: Error) => beri(e.message, 'galat'),
+  });
+  const ubah = async (u: any, body: any, konfirmasi?: string) => {
+    if (konfirmasi && !(await tanya({ judul: 'Konfirmasi', teks: konfirmasi }))) return;
+    try { const r = await api<{ passwordSementara: string | null }>(`/pengguna/${u.id}`, { method: 'PATCH', body });
+      if (r.passwordSementara) setSandi({ username: u.username, pw: r.passwordSementara }); else beri('Pengguna diperbarui.');
+      qc.invalidateQueries({ queryKey: ['pengguna'] });
+    } catch (e) { beri((e as Error).message, 'galat'); }
+  };
+  return (
+    <Kartu className="mt-5 p-6">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h3 className="flex items-center gap-2 font-display text-lg font-semibold"><Users className="size-5" />Pengguna</h3>
+        <Tombol kecil ikon={<UserPlus className="size-4" />} onClick={() => setBuka(true)}>Tambah pengguna</Tombol>
+      </div>
+      <div className="mb-4 grid gap-2 text-xs text-tinta-2 sm:grid-cols-4">
+        {[['Admin', 'Semua akses + kelola pengguna'], ['PPK', 'Ubah draf + menetapkan versi'], ['Operator', 'Unggah PDF, ubah draf, isi realisasi'], ['Pengamat', 'Hanya melihat']].map(([a, b]) => <div key={a} className="rounded-xl bg-kertas-2 p-2.5"><b className="text-tinta">{a}</b><br />{b}</div>)}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[680px] text-[13px]">
+          <thead><tr className="border-b border-garis text-left text-xs text-tinta-2"><th className="py-2">Nama</th><th>Username</th><th>Peran</th><th>Login terakhir</th><th>Status</th><th /></tr></thead>
+          <tbody>{q.data?.map((u) => (
+            <tr key={u.id} className="border-b border-garis/60">
+              <td className="py-2.5 font-semibold">{u.nama}</td><td>{u.username}</td>
+              <td><select value={u.peran} disabled={u.id === user?.id} onChange={(e) => ubah(u, { peran: e.target.value })} className="rounded-lg border border-garis bg-white px-2 py-1 disabled:opacity-60">
+                {Object.entries(NAMA_PERAN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
+              <td className="text-tinta-2">{tanggal(u.login_terakhir, true)}</td>
+              <td>{!u.aktif ? <Lencana warna="merah">Nonaktif</Lencana> : u.terkunci ? <Lencana warna="emas">Terkunci</Lencana> : <Lencana warna="hijau">Aktif</Lencana>}</td>
+              <td className="space-x-1 text-right whitespace-nowrap">
+                {u.terkunci && <Tombol kecil varian="hantu" onClick={() => ubah(u, { bukaKunci: true })}>Buka kunci</Tombol>}
+                <Tombol kecil varian="hantu" onClick={() => ubah(u, { resetPassword: true }, `Atur ulang password ${u.nama}? Password sementara baru akan dibuat dan sesinya diakhiri.`)}>Reset password</Tombol>
+                {u.id !== user?.id && <Tombol kecil varian="hantu" onClick={() => ubah(u, { aktif: !u.aktif }, `${u.aktif ? 'Nonaktifkan' : 'Aktifkan'} akun ${u.nama}?`)}>{u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</Tombol>}
+              </td>
+            </tr>))}</tbody>
+        </table>
+      </div>
+      <Jendela buka={buka} tutup={() => setBuka(false)} judul="Tambah pengguna" kaki={<><Tombol varian="kedua" onClick={() => setBuka(false)}>Batal</Tombol><Tombol memuat={tambah.isPending} onClick={() => tambah.mutate()}>Tambahkan</Tombol></>}>
+        <div className="space-y-4">
+          <Isian label="Nama lengkap" value={baru.nama} onChange={(e) => setBaru({ ...baru, nama: e.target.value })} maxLength={100} />
+          <Isian label="Username" value={baru.username} onChange={(e) => setBaru({ ...baru, username: e.target.value.toLowerCase() })} maxLength={30} bantuan="Huruf kecil, angka, titik, atau strip. Contoh: budi.s" />
+          <label className="block"><span className="mb-1.5 block text-[13px] font-semibold">Peran</span>
+            <select value={baru.peran} onChange={(e) => setBaru({ ...baru, peran: e.target.value as Peran })} className="h-11 w-full rounded-xl border border-garis bg-white px-3">
+              {Object.entries(NAMA_PERAN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        </div>
+      </Jendela>
+      <Jendela buka={!!sandi} tutup={() => setSandi(null)} judul="Password sementara" kaki={<Tombol onClick={() => setSandi(null)}>Sudah saya catat</Tombol>}>
+        <p className="text-sm text-tinta-2">Berikan password ini kepada <b>{sandi?.username}</b> secara langsung (jangan lewat grup). Password hanya ditampilkan sekali dan wajib diganti saat login pertama.</p>
+        <div className="mt-4 flex items-center gap-2 rounded-2xl bg-hutan p-4 text-kertas">
+          <code className="flex-1 text-xl font-bold tracking-wider">{sandi?.pw}</code>
+          <Tombol kecil varian="emas" ikon={<Copy className="size-3.5" />} onClick={() => { navigator.clipboard?.writeText(sandi!.pw); beri('Disalin.'); }}>Salin</Tombol>
+        </div>
+      </Jendela>
+    </Kartu>
+  );
+}

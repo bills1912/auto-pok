@@ -1,0 +1,15 @@
+{
+  "name": "auto-pok",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pengelolaan POK (Petunjuk Operasional Kegiatan) BPS: impor PDF SAKTI, revisi, penetapan, RPD & realisasi.",
+  "scripts": {
+    "pasang": "npm ci --prefix server && npm ci --prefix web",
+    "build": "npm run build --prefix web && npm run build --prefix server",
+    "start": "node server/dist/index.js",
+    "dev:server": "npm run dev --prefix server",
+    "dev:web": "npm run dev --prefix web",
+    "test": "npm test --prefix server"
+  },
+  "engines": { "node": ">=22" }
+}
