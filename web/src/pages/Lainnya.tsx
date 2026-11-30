@@ -192,7 +192,7 @@ function KelolaIntegrasi() {
       </div>
       <p className="mb-4 text-sm text-tinta-2">
         Hubungkan Auto POK dengan <b>Seemitra Lite</b>: kode beban anggaran (MAK), volume, satuan, dan jumlah anggaran di Seemitra selalu mengikuti POK yang berlaku di sini — termasuk setiap revisi.
-        Buat kunci, lalu tempel di Seemitra → Pengaturan → <b>Integrasi POK</b> bersama alamat <code className="rounded bg-kertas-2 px-1">{window.location.origin}</code>.
+        Buat kunci, lalu berikan kepada pengelola Seemitra (akun <b>Master</b>) untuk ditempel di konsol Master → <b>Hubungkan Auto POK</b> bersama alamat <code className="rounded bg-kertas-2 px-1">{window.location.origin}</code>.
       </p>
       {q.isLoading ? <Memuat /> : !aktif.length ? (
         <p className="rounded-xl bg-kertas-2 p-4 text-sm text-tinta-2">Belum ada kunci aktif.</p>
