@@ -47,7 +47,8 @@ export function pasangKeamanan(app: Express) {
   // Tolak bot, crawler, dan alat otomatis pada API
   app.use('/api', (req, res, next) => {
     // API integrasi memakai kunci API (bukan browser) → diperiksa terpisah di routes/integrasi.ts
-    if (req.path === '/health' || req.path.startsWith('/integrasi/')) return next();
+    // API master ditandatangani HMAC oleh server Master Admin → diperiksa di routes/master.ts
+    if (req.path === '/health' || req.path.startsWith('/integrasi/') || req.path.startsWith('/master/')) return next();
     const ua = req.get('user-agent') || '';
     if (!ua || ua.length < 20 || BOT_UA.test(ua)) return res.status(403).json({ pesan: 'Akses ditolak.' });
     next();
@@ -69,7 +70,7 @@ export function pasangKeamanan(app: Express) {
 export function cekAsal(req: Request, res: Response, next: NextFunction) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   // API integrasi tidak memakai cookie (kunci API di header), jadi tidak bisa disalahgunakan lintas situs
-  if (req.path.startsWith('/integrasi/') && !req.get('cookie')) return next();
+  if ((req.path.startsWith('/integrasi/') || req.path.startsWith('/master/')) && !req.get('cookie')) return next();
   const origin = req.get('origin');
   const host = req.get('host');
   const diizinkan = new Set(config.allowedOrigins);

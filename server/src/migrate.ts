@@ -133,14 +133,16 @@ CREATE TABLE IF NOT EXISTS penggunaan_luar (
 
 export async function migrate() {
   await pool.query(SQL);
+  await migrasiMultiSatker();
   const adaUser = await one<{ n: number }>('SELECT count(*)::int AS n FROM users');
   if (!adaUser || adaUser.n === 0) {
     let pw = config.adminPassword;
     let dibuatAcak = false;
     if (!pw) { pw = crypto.randomBytes(12).toString('base64url'); dibuatAcak = true; }
+    const sk = await one<{ id: number }>('SELECT id FROM satker ORDER BY id LIMIT 1');
     await pool.query(
-      `INSERT INTO users (username, nama, peran, password_hash, wajib_ganti_password) VALUES ($1,$2,'admin',$3,TRUE)`,
-      [config.adminUsername, 'Administrator', await bcrypt.hash(pw, 12)],
+      `INSERT INTO users (username, nama, peran, password_hash, wajib_ganti_password, satker_id) VALUES ($1,$2,'admin',$3,TRUE,$4)`,
+      [config.adminUsername, 'Administrator', await bcrypt.hash(pw, 12), sk?.id ?? null],
     );
     console.log(`[auto-pok] Akun admin pertama dibuat: "${config.adminUsername}".` +
       (dibuatAcak ? ` Password sementara: ${pw}  (segera ganti setelah login)` : ' Password dari variabel ADMIN_PASSWORD.'));
@@ -175,4 +177,74 @@ async function resetDarurat() {
   await pool.query(`INSERT INTO audit_log (user_id, username, aksi, objek, detail) VALUES ($1, $2, 'reset_darurat_admin', $3, NULL)`,
     [u.id, config.adminUsername, 'user:' + u.id]);
   console.log(`[auto-pok] Password akun "${config.adminUsername}" telah direset lewat RESET_ADMIN_PASSWORD. Masuk, ganti password, lalu HAPUS variabel ini.`);
+}
+
+/**
+ * MULTI-SATKER
+ * Setiap satker punya POK, pengguna, realisasi, dan riwayat sendiri (kolom satker_id).
+ * Data lama (sebelum multi-satker) otomatis menjadi milik satker pertama, yang dibuat dari profil satker lama.
+ * Peran "master" = akun pusat yang masuk lewat Master Admin (tanpa satker tetap, bisa pindah satker).
+ */
+async function migrasiMultiSatker() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS satker (
+      id SERIAL PRIMARY KEY,
+      kode TEXT UNIQUE NOT NULL,
+      kode_bps TEXT NOT NULL DEFAULT '',
+      nama TEXT NOT NULL,
+      kota TEXT NOT NULL DEFAULT '',
+      nama_ppk TEXT NOT NULL DEFAULT '',
+      nip_ppk TEXT NOT NULL DEFAULT '',
+      tahun_aktif INT,
+      aktif BOOLEAN NOT NULL DEFAULT TRUE,
+      dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS satker_id INT REFERENCES satker(id) ON DELETE CASCADE;
+    ALTER TABLE users DROP CONSTRAINT IF EXISTS users_peran_check;
+    ALTER TABLE users ADD CONSTRAINT users_peran_check CHECK (peran IN ('master','admin','ppk','operator','pengamat'));
+    ALTER TABLE sessions ADD COLUMN IF NOT EXISTS satker_aktif INT REFERENCES satker(id) ON DELETE SET NULL;
+    ALTER TABLE versions ADD COLUMN IF NOT EXISTS satker_id INT REFERENCES satker(id) ON DELETE CASCADE;
+    ALTER TABLE realisasi ADD COLUMN IF NOT EXISTS satker_id INT REFERENCES satker(id) ON DELETE CASCADE;
+    ALTER TABLE penggunaan_luar ADD COLUMN IF NOT EXISTS satker_id INT REFERENCES satker(id) ON DELETE CASCADE;
+    ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS satker_id INT REFERENCES satker(id) ON DELETE SET NULL;
+    CREATE INDEX IF NOT EXISTS versions_satker_idx ON versions(satker_id, tahun);
+    CREATE INDEX IF NOT EXISTS audit_satker_idx ON audit_log(satker_id, waktu DESC);
+    CREATE INDEX IF NOT EXISTS users_satker_idx ON users(satker_id);
+  `);
+
+  // Satker pertama dari data lama
+  const ada = await one<{ n: number }>('SELECT count(*)::int n FROM satker');
+  if (!ada || ada.n === 0) {
+    const lama = (await one<{ value: any }>(`SELECT value FROM settings WHERE key = 'satker'`))?.value ?? null;
+    const tahun = Number((await one<{ value: any }>(`SELECT value FROM settings WHERE key = 'tahun_aktif'`))?.value) || null;
+    {
+      // selalu ada minimal satu satker; nama/kode dapat diubah dari Master Admin
+      await pool.query(
+        `INSERT INTO satker (kode, kode_bps, nama, kota, nama_ppk, nip_ppk, tahun_aktif) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [String(lama?.kode || '000000'), String(lama?.kodeBps || ''), String(lama?.nama || 'Satker Utama'), String(lama?.kota || ''),
+          String(lama?.namaPpk || ''), String(lama?.nipPpk || ''), tahun]);
+    }
+  }
+  const pertama = await one<{ id: number }>('SELECT id FROM satker ORDER BY id LIMIT 1');
+  if (pertama) {
+    await pool.query(`UPDATE users SET satker_id = $1 WHERE satker_id IS NULL AND peran <> 'master'`, [pertama.id]);
+    await pool.query('UPDATE versions SET satker_id = $1 WHERE satker_id IS NULL', [pertama.id]);
+    await pool.query('UPDATE realisasi SET satker_id = $1 WHERE satker_id IS NULL', [pertama.id]);
+    await pool.query('UPDATE penggunaan_luar SET satker_id = $1 WHERE satker_id IS NULL', [pertama.id]);
+    await pool.query('UPDATE audit_log SET satker_id = $1 WHERE satker_id IS NULL AND (username IS NULL OR username NOT LIKE $2)', [pertama.id, 'master:%']);
+  }
+
+  // Kunci utama realisasi & penggunaan_luar sekarang menyertakan satker (item_key bisa sama antar satker)
+  const pkRealisasi = await one<{ def: string }>(`SELECT pg_get_constraintdef(oid) def FROM pg_constraint WHERE conrelid = 'realisasi'::regclass AND contype = 'p'`);
+  if (pkRealisasi && !pkRealisasi.def.includes('satker_id')) {
+    await pool.query(`DELETE FROM realisasi WHERE satker_id IS NULL`);
+    await pool.query(`ALTER TABLE realisasi ALTER COLUMN satker_id SET NOT NULL`);
+    await pool.query(`ALTER TABLE realisasi DROP CONSTRAINT realisasi_pkey, ADD PRIMARY KEY (satker_id, tahun, item_key, bulan)`);
+  }
+  const pkLuar = await one<{ def: string }>(`SELECT pg_get_constraintdef(oid) def FROM pg_constraint WHERE conrelid = 'penggunaan_luar'::regclass AND contype = 'p'`);
+  if (pkLuar && !pkLuar.def.includes('satker_id')) {
+    await pool.query(`DELETE FROM penggunaan_luar WHERE satker_id IS NULL`);
+    await pool.query(`ALTER TABLE penggunaan_luar ALTER COLUMN satker_id SET NOT NULL`);
+    await pool.query(`ALTER TABLE penggunaan_luar DROP CONSTRAINT penggunaan_luar_pkey, ADD PRIMARY KEY (satker_id, sumber, tahun, item_key, bulan)`);
+  }
 }

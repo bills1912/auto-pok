@@ -9,7 +9,13 @@ Hampir semua hal dilakukan lewat dasbor Railway (railway.com) dan GitHub.
 - Tidak perlu mengubah kode untuk: menambah pengguna, mengganti tahun anggaran, mengganti nama satker/PPK, memasukkan revisi. Semua lewat menu aplikasi.
 - Tidak perlu memperbarui aplikasi setiap tahun. Tahun baru cukup unggah PDF POK tahun baru (tahun dibaca otomatis dari PDF).
 
-## 2. Tugas rutin
+## 2. Multi-satker
+
+Satker dan admin satker dibuat dari **Master Admin**, bukan dari aplikasi ini. Admin satker lalu menambah pegawai satkernya sendiri di Pengaturan → Pengguna.
+Kode satker (6 angka SAKTI) dan kode BPS (4 angka) hanya bisa diubah akun master, karena dipakai untuk mencocokkan PDF POK dan sambungan Seemitra Lite.
+PDF POK yang kode satkernya berbeda dengan satker yang sedang dibuka akan ditolak.
+
+## 2a. Tugas rutin
 
 | Situasi | Yang dilakukan |
 |---|---|

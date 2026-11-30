@@ -39,13 +39,16 @@ r.post('/login', batasLogin, async (req, res) => {
     return res.status(400).json({ pesan: 'CAPTCHA salah atau kedaluwarsa. Silakan coba lagi.', kode: 'CAPTCHA' });
   }
 
-  const u = await one<any>('SELECT * FROM users WHERE username = $1', [username]);
+  const u = await one<any>(`SELECT u.*, s.aktif AS satker_aktif FROM users u LEFT JOIN satker s ON s.id = u.satker_id WHERE u.username = $1 AND u.peran <> 'master'`, [username]);
   const cocok = await bcrypt.compare(password, u?.password_hash ?? HASH_PALSU);
 
   if (u && u.terkunci_sampai && new Date(u.terkunci_sampai).getTime() > Date.now()) {
-    await catatAudit(req, 'login_ditolak_terkunci', 'user:' + u.id, null, { id: u.id, username: u.username });
+    await catatAudit(req, 'login_ditolak_terkunci', 'user:' + u.id, null, { id: u.id, username: u.username }, u.satker_id);
     const menit = Math.ceil((new Date(u.terkunci_sampai).getTime() - Date.now()) / 60_000);
     return res.status(423).json({ pesan: `Akun dikunci sementara karena terlalu banyak percobaan. Coba lagi dalam ${menit} menit.` });
+  }
+  if (u && cocok && u.aktif && u.satker_aktif === false) {
+    return res.status(403).json({ pesan: 'Satker Anda sedang dinonaktifkan. Hubungi pengelola aplikasi.' });
   }
   if (!u || !cocok || !u.aktif) {
     if (u) {
@@ -53,7 +56,7 @@ r.post('/login', batasLogin, async (req, res) => {
       const kunci = gagal >= config.maxLoginFailures;
       await q(`UPDATE users SET gagal_login = $2, terkunci_sampai = $3 WHERE id = $1`,
         [u.id, kunci ? 0 : gagal, kunci ? new Date(Date.now() + config.lockMinutes * 60_000) : null]);
-      await catatAudit(req, kunci ? 'akun_dikunci' : 'login_gagal', 'user:' + u.id, null, { id: u.id, username: u.username });
+      await catatAudit(req, kunci ? 'akun_dikunci' : 'login_gagal', 'user:' + u.id, null, { id: u.id, username: u.username }, u.satker_id);
     } else {
       await catatAudit(req, 'login_gagal', 'username:' + username.slice(0, 50));
     }
@@ -62,17 +65,18 @@ r.post('/login', batasLogin, async (req, res) => {
 
   await q(`UPDATE users SET gagal_login = 0, terkunci_sampai = NULL, login_terakhir = now() WHERE id = $1`, [u.id]);
   const csrf = await buatSesi(res, req, u.id);
-  await catatAudit(req, 'login', 'user:' + u.id, null, { id: u.id, username: u.username });
+  await catatAudit(req, 'login', 'user:' + u.id, null, { id: u.id, username: u.username }, u.satker_id);
   res.json({
-    user: { id: u.id, username: u.username, nama: u.nama, peran: u.peran, wajibGantiPassword: u.wajib_ganti_password },
+    user: { id: u.id, username: u.username, nama: u.nama, peran: u.peran, wajibGantiPassword: u.wajib_ganti_password, master: false, satkerId: u.satker_id },
     csrf,
   });
 });
 
-r.get('/me', (req, res) => {
+r.get('/me', async (req, res) => {
   if (!req.user) return res.status(401).json({ pesan: 'Belum masuk.' });
-  const { id, username, nama, peran, wajibGantiPassword, csrf } = req.user;
-  res.json({ user: { id, username, nama, peran, wajibGantiPassword }, csrf, idleMenit: config.idleMinutes });
+  const { id, username, nama, peran, wajibGantiPassword, csrf, master, satkerId } = req.user;
+  const satker = satkerId ? await one<any>('SELECT id, kode, nama FROM satker WHERE id = $1', [satkerId]) : null;
+  res.json({ user: { id, username, nama, peran, wajibGantiPassword, master, satkerId }, satker, csrf, idleMenit: config.idleMinutes });
 });
 
 r.post('/logout', wajibSesi, cekCsrf, async (req, res) => {
@@ -84,6 +88,7 @@ r.post('/logout', wajibSesi, cekCsrf, async (req, res) => {
 const GantiSchema = z.object({ passwordLama: z.string().min(1).max(128), passwordBaru: aturanPassword });
 
 r.post('/ganti-password', wajibSesi, cekCsrf, async (req, res) => {
+  if (req.user!.master) return res.status(403).json({ pesan: 'Akun master dikelola dari Master Admin.' });
   const p = GantiSchema.safeParse(req.body);
   if (!p.success) return res.status(400).json({ pesan: p.error.issues[0]?.message || 'Data tidak valid.' });
   const u = await one<any>('SELECT * FROM users WHERE id = $1', [req.user!.id]);

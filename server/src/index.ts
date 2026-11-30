@@ -8,10 +8,11 @@ import { config } from './config.js';
 import { migrate } from './migrate.js';
 import { pool } from './db.js';
 import { pasangKeamanan } from './lib/security.js';
-import { cekCsrf, muatSesi, wajibLogin } from './lib/auth.js';
+import { cekCsrf, muatSesi, wajibLogin, wajibSatker } from './lib/auth.js';
 import { r as rAuth } from './routes/auth.js';
 import { r as rVersi, rItem } from './routes/versi.js';
-import { rAudit, rPengaturan, rPengguna, rRealisasi, rRingkasan } from './routes/lainnya.js';
+import { rAudit, rPengaturan, rPengguna, rRealisasi, rRingkasan, rSatker } from './routes/lainnya.js';
+import { rMaster, rSso } from './routes/master.js';
 import { rIntegrasi, rKunci } from './routes/integrasi.js';
 
 export function buatApp() {
@@ -20,7 +21,7 @@ export function buatApp() {
   app.use(compression());
   app.use(cookieParser());
   const jsonBiasa = express.json({ limit: '200kb', strict: true });
-  app.use('/api', (req, res, next) => (req.path.startsWith('/integrasi/') ? next() : jsonBiasa(req, res, next)));
+  app.use('/api', (req, res, next) => (req.path.startsWith('/integrasi/') || req.path.startsWith('/master/') ? next() : jsonBiasa(req, res, next)));
 
   app.get('/api/health', async (_req, res) => {
     try { await pool.query('SELECT 1'); res.json({ ok: true }); } catch { res.status(503).json({ ok: false }); }
@@ -29,19 +30,26 @@ export function buatApp() {
   // API untuk aplikasi lain (kunci API, tanpa cookie/login)
   app.use('/api/integrasi', express.json({ limit: '2mb', strict: true }), rIntegrasi);
 
+  // API untuk aplikasi Master Admin (tanda tangan HMAC, tanpa cookie)
+  app.use('/api/master', rMaster);
+
   app.use('/api', muatSesi);
   app.use('/api/auth', rAuth);
+  app.use('/api/sso', rSso);
 
   const api = express.Router();
   api.use(wajibLogin, cekCsrf);
-  api.use('/versi', rVersi);
-  api.use('/item', rItem);
-  api.use('/ringkasan', rRingkasan);
-  api.use('/realisasi', rRealisasi);
-  api.use('/pengguna', rPengguna);
-  api.use('/pengaturan', rPengaturan);
-  api.use('/riwayat', rAudit);
+  // tidak butuh satker terpilih
+  api.use('/satker', rSatker);
   api.use('/kunci-integrasi', rKunci);
+  // semua data di bawah ini milik satu satker
+  api.use('/versi', wajibSatker, rVersi);
+  api.use('/item', wajibSatker, rItem);
+  api.use('/ringkasan', wajibSatker, rRingkasan);
+  api.use('/realisasi', wajibSatker, rRealisasi);
+  api.use('/pengguna', wajibSatker, rPengguna);
+  api.use('/pengaturan', wajibSatker, rPengaturan);
+  api.use('/riwayat', wajibSatker, rAudit);
   app.use('/api', api);
   app.use('/api', (_req, res) => { res.status(404).json({ pesan: 'Alamat tidak ditemukan.' }); });
 

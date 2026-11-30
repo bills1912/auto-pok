@@ -6,10 +6,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import request from 'supertest';
+import crypto from 'node:crypto';
 
 process.env.NODE_ENV = 'test';
 process.env.ADMIN_PASSWORD = 'AdminAwal123';
 process.env.LOGIN_RATE_LIMIT = '50';
+process.env.MASTER_API_SECRET = 'rahasia-uji-master-admin-minimal-32-karakter!';
 const { buatApp } = await import('../src/index.js');
 const { migrate } = await import('../src/migrate.js');
 const { pool } = await import('../src/db.js');
@@ -225,6 +227,127 @@ test('riwayat audit mencatat aksi & aman dari injeksi pencarian', async () => {
   const all = await a.get('/api/riwayat').expect(200);
   const aksi = all.body.baris.map((b: any) => b.aksi);
   for (const x of ['impor_pdf', 'tetapkan_versi', 'ubah_baris', 'login_gagal']) assert.ok(aksi.includes(x), x);
+});
+
+
+/* ===================== MULTI-SATKER & MASTER ADMIN ===================== */
+const RAHASIA = process.env.MASTER_API_SECRET!;
+function master(method: 'GET' | 'POST' | 'PATCH', url: string, body?: unknown, rahasia = RAHASIA) {
+  const teks = body === undefined ? '' : JSON.stringify(body);
+  const waktu = Date.now(); const nonce = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.createHash('sha256').update(teks).digest('hex');
+  const tanda = crypto.createHmac('sha256', rahasia).update(`${method}\n${url}\n${waktu}\n${nonce}\n${hash}`).digest('hex');
+  let r = request(app)[method.toLowerCase() as 'get'](url).set('X-Master-Waktu', String(waktu)).set('X-Master-Nonce', nonce).set('X-Master-Tanda', tanda);
+  if (body !== undefined) r = r.set('Content-Type', 'application/json').send(teks);
+  return r;
+}
+let satkerB = 0; let adminB: { a: ReturnType<typeof ag>; csrf: string };
+
+test('API master: tanpa/ salah tanda tangan ditolak, replay ditolak', async () => {
+  await request(app).get('/api/master/info').expect(401);
+  await master('GET', '/api/master/info', undefined, 'rahasia-palsu-rahasia-palsu-rahasia-palsu!!').expect(401);
+  const r = await master('GET', '/api/master/info').expect(200);
+  assert.equal(r.body.aplikasi, 'auto-pok');
+  // replay: kirim ulang header yang sama persis
+  const waktu = Date.now(); const nonce = crypto.randomBytes(16).toString('hex');
+  const tanda = crypto.createHmac('sha256', RAHASIA).update(`GET\n/api/master/satker\n${waktu}\n${nonce}\n${crypto.createHash('sha256').update('').digest('hex')}`).digest('hex');
+  await request(app).get('/api/master/satker').set('X-Master-Waktu', String(waktu)).set('X-Master-Nonce', nonce).set('X-Master-Tanda', tanda).expect(200);
+  await request(app).get('/api/master/satker').set('X-Master-Waktu', String(waktu)).set('X-Master-Nonce', nonce).set('X-Master-Tanda', tanda).expect(401);
+  // tanda tangan untuk path lain tidak berlaku
+  const w2 = Date.now(); const n2 = crypto.randomBytes(16).toString('hex');
+  const t2 = crypto.createHmac('sha256', RAHASIA).update(`GET\n/api/master/info\n${w2}\n${n2}\n${crypto.createHash('sha256').update('').digest('hex')}`).digest('hex');
+  await request(app).get('/api/master/satker').set('X-Master-Waktu', String(w2)).set('X-Master-Nonce', n2).set('X-Master-Tanda', t2).expect(401);
+});
+
+test('API master: tambah satker B + admin B', async () => {
+  await master('POST', '/api/master/satker', { kode: '12', nama: 'X' }).expect(400);
+  const s = await master('POST', '/api/master/satker', { kode: '999999', kodeBps: '9999', nama: 'BPS Kabupaten Uji' }).expect(200);
+  satkerB = s.body.id;
+  await master('POST', '/api/master/satker', { kode: '999999', nama: 'Dobel' }).expect(409);
+  // username global unik: 'admin' sudah dipakai satker A
+  await master('POST', `/api/master/satker/${satkerB}/pengguna`, { username: 'admin', nama: 'Admin Lain', peran: 'admin' }).expect(409);
+  const u = await master('POST', `/api/master/satker/${satkerB}/pengguna`, { username: 'adminb', nama: 'Admin B', peran: 'admin' }).expect(200);
+  const m = await masuk('adminb', u.body.passwordSementara);
+  await m.a.post('/api/auth/ganti-password').set('X-CSRF-Token', m.csrf).send({ passwordLama: u.body.passwordSementara, passwordBaru: 'KuatSekali2027' }).expect(200);
+  adminB = { a: m.a, csrf: m.csrf };
+  const daftar = await master('GET', '/api/master/satker').expect(200);
+  assert.equal(daftar.body.length, 2);
+});
+
+test('isolasi satker: satker B tidak bisa melihat / mengubah data satker A', async () => {
+  const { a, csrf } = adminB;
+  const l = await a.get('/api/versi?tahun=2027').expect(200);
+  assert.equal(l.body.versi.length, 0);
+  assert.equal(l.body.berlakuId, null);
+  // IDOR: akses langsung id versi & baris milik satker A
+  await a.get(`/api/versi/${versiId}`).expect(404);
+  await a.get(`/api/versi/${versiId}/banding`).expect(404);
+  await a.get(`/api/versi/${versiId}/excel`).expect(404);
+  await a.post(`/api/versi/${versiId}/tetapkan`).set('X-CSRF-Token', csrf).expect(404);
+  const vA = await admin.a.get(`/api/versi/${versiId}`);
+  const itemA = (vA.body.items ?? []).find((i: any) => i.level === 'detail');
+  if (itemA) await a.patch(`/api/item/${itemA.id}`).set('X-CSRF-Token', csrf).send({ volume: 1 }).expect(404);
+  // pengguna satker A tidak terlihat & tidak bisa diubah
+  const pg = await a.get('/api/pengguna').expect(200);
+  assert.deepEqual(pg.body.map((x: any) => x.username), ['adminb']);
+  await a.patch('/api/pengguna/1').set('X-CSRF-Token', csrf).send({ resetPassword: true }).expect(404);
+  // realisasi & ringkasan kosong
+  const rz = await a.get('/api/realisasi?tahun=2027').expect(200);
+  assert.equal(rz.body.items.length, 0);
+  // PDF milik satker A ditolak di satker B
+  const r = await a.post('/api/versi/impor/periksa').set('X-CSRF-Token', csrf).attach('file', fs.readFileSync(PDF), 'POK.pdf');
+  assert.equal(r.status, 400);
+  assert.match(r.body.pesan, /milik satker/);
+  // admin satker tidak boleh mengubah kode satker (identitas) & tidak boleh kelola kunci integrasi
+  await a.put('/api/pengaturan').set('X-CSRF-Token', csrf).send({ tahunAktif: 2027, satker: { kode: '673517', nama: 'Coba Rebut', kota: '', namaPpk: '', nipPpk: '', kodeBps: '' } }).expect(200);
+  const pgt = await a.get('/api/pengaturan').expect(200);
+  assert.equal(pgt.body.satker.kode, '999999');
+  await a.get('/api/kunci-integrasi').expect(403);
+  // riwayat hanya milik satker B
+  const rw = await a.get('/api/riwayat').expect(200);
+  assert.ok(rw.body.baris.every((b: any) => !String(b.username ?? '').startsWith('admin') || b.username === 'adminb' || b.username === null));
+});
+
+test('SSO master: masuk sekali klik, wajib pilih satker, token sekali pakai', async () => {
+  const s = await master('POST', '/api/master/sso', { nama: 'Bill' }).expect(200);
+  const jalur = new URL(s.body.url).pathname;
+  const b = ag();
+  const r = await b.get(jalur).expect(303);
+  assert.match(String(r.headers['set-cookie']), /HttpOnly/i);
+  await ag().get(jalur).expect(410); // token tidak bisa dipakai ulang
+  const me = await b.get('/api/auth/me').expect(200);
+  assert.equal(me.body.user.master, true);
+  const csrf = me.body.csrf;
+  const v = await b.get('/api/versi').expect(409);
+  assert.equal(v.body.kode, 'PILIH_SATKER');
+  const daftar = await b.get('/api/satker').expect(200);
+  assert.equal(daftar.body.length, 2);
+  await b.post('/api/satker/pilih').set('X-CSRF-Token', csrf).send({ id: satkerB }).expect(200);
+  const vb = await b.get('/api/versi?tahun=2027').expect(200);
+  assert.equal(vb.body.versi.length, 0);
+  const satkerA = daftar.body.find((x: any) => x.id !== satkerB).id;
+  await b.post('/api/satker/pilih').set('X-CSRF-Token', csrf).send({ id: satkerA }).expect(200);
+  const va = await b.get('/api/versi?tahun=2027').expect(200);
+  assert.ok(va.body.versi.length >= 1);
+  // master boleh kelola kunci integrasi; tidak boleh ganti password
+  await b.get('/api/kunci-integrasi').expect(200);
+  await b.post('/api/auth/ganti-password').set('X-CSRF-Token', csrf).send({ passwordLama: 'x', passwordBaru: 'AbcdefghijK1' }).expect(403);
+  // akun master tidak bisa login dengan password
+  const { r: rl } = await masuk('#master', 'apa-saja-123');
+  assert.equal(rl.status, 401);
+  // admin satker biasa tidak bisa memakai rute master
+  await adminB.a.get('/api/satker').expect(403);
+  await adminB.a.post('/api/satker/pilih').set('X-CSRF-Token', adminB.csrf).send({ id: satkerA }).expect(403);
+});
+
+test('API master: nonaktifkan satker B → penggunanya keluar & tidak bisa masuk', async () => {
+  await master('PATCH', `/api/master/satker/${satkerB}`, { aktif: false }).expect(200);
+  await adminB.a.get('/api/versi').expect(401);
+  const { r } = await masuk('adminb', 'KuatSekali2027');
+  assert.equal(r.status, 403);
+  await master('PATCH', `/api/master/satker/${satkerB}`, { aktif: true }).expect(200);
+  const rw = await master('GET', `/api/master/riwayat?satker=${satkerB}`).expect(200);
+  assert.ok(rw.body.some((x: any) => x.aksi === 'master_ubah_satker'));
 });
 
 test('penguncian akun setelah 5 kali gagal', async () => {

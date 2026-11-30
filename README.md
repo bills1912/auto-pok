@@ -10,6 +10,14 @@ Aplikasi web untuk mengelola **POK (Petunjuk Operasional Kegiatan)** satker BPS:
 > Pengguna sehari-hari cukup membaca menu **Panduan** di dalam aplikasi.
 > Untuk perawatan teknis (tanpa harus paham pemrograman), baca **[PANDUAN-PEMELIHARAAN.md](PANDUAN-PEMELIHARAAN.md)**.
 
+## Multi-satker & Master Admin
+
+- Setiap satker punya POK, pengguna, realisasi, dan riwayat sendiri. Data antar satker tidak bisa saling dilihat (diuji otomatis).
+- Satker baru, admin satker, reset password, dan nonaktif satker dikelola dari aplikasi **Master Admin** (repo `bills1912/master-admin-apps`).
+- Akun **master** masuk sekali klik dari Master Admin (SSO), lalu bisa membuka satker mana pun lewat pemilih satker di menu samping.
+- Kunci integrasi Seemitra Lite dikelola hanya oleh akun master (satu kunci untuk semua satker; satker dikenali dari kode).
+- Sambungan Master Admin memakai `MASTER_API_SECRET` (tanda tangan HMAC + anti-replay). Kosong = API master mati.
+
 ## Keamanan
 
 - Login dengan CAPTCHA (gambar bawaan, atau Cloudflare Turnstile bila diaktifkan), akun terkunci 15 menit setelah 5 kali gagal, pembatas laju percobaan.
@@ -52,6 +60,7 @@ Uji: `DATABASE_URL=<database-uji-kosong> npm test`
 | `NODE_ENV` | ya | `production` |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | tidak | Akun admin pertama (hanya saat database kosong). Jika password kosong, dibuat acak dan ditulis di log |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | tidak | Aktifkan Cloudflare Turnstile menggantikan CAPTCHA gambar |
+| `MASTER_API_SECRET` | ya (untuk Master Admin) | Rahasia bersama dengan Master Admin, minimal 32 karakter |
 | `RESET_ADMIN_PASSWORD` | tidak | Reset darurat password akun admin (sekali pakai). Hapus setelah berhasil masuk |
 | `SESSION_IDLE_MINUTES` | tidak | Default 30 |
 | `ALLOWED_ORIGINS` | tidak | Domain tambahan (mis. domain kustom), dipisah koma |

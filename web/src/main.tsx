@@ -11,6 +11,7 @@ import { PenyediaNotif, Memuat } from './components/ui';
 import Tata, { PenyediaTahun } from './components/Tata';
 import Pengaman from './components/Pengaman';
 import Masuk from './pages/Masuk';
+import PilihSatker from './pages/PilihSatker';
 import Beranda from './pages/Beranda';
 import Pok from './pages/Pok';
 import Revisi, { CapPenetapan } from './pages/Revisi';
@@ -26,7 +27,7 @@ const qc = new QueryClient({
 });
 
 function Aplikasi() {
-  const { user, siap } = useSesi();
+  const { user, siap, satker } = useSesi();
   if (!siap) return <div className="grid min-h-svh place-items-center"><Memuat teks="Menyiapkan…" /></div>;
   return (
     <>
@@ -34,8 +35,10 @@ function Aplikasi() {
         <div key="masuk"><Masuk /></div>
       ) : user.wajibGantiPassword ? (
         <div key="ganti" className="animate-halaman"><WajibGanti /></div>
+      ) : user.master && !satker ? (
+        <div key="pilih" className="animate-halaman"><PilihSatker /></div>
       ) : (
-        <div key="app" className="animate-halaman">
+        <div key={`app-${satker?.id ?? 0}`} className="animate-halaman">
           <PenyediaTahun>
             <Routes>
               <Route element={<Tata />}>

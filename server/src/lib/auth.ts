@@ -9,7 +9,12 @@ export interface SesiUser {
   id: number;
   username: string;
   nama: string;
+  /** Peran efektif. Akun master bertindak sebagai 'admin' di satker yang sedang dibuka. */
   peran: Peran;
+  /** true = akun master (masuk dari Master Admin), boleh berpindah satker */
+  master: boolean;
+  /** Satker yang sedang dikerjakan (null = master belum memilih satker) */
+  satkerId: number | null;
   wajibGantiPassword: boolean;
   csrf: string;
   sessionHash: string;
@@ -57,13 +62,17 @@ export async function muatSesi(req: Request, res: Response, next: NextFunction) 
     if (typeof token === 'string' && token.length >= 20 && token.length <= 100) {
       const h = sha(token);
       const s = await one<any>(
-        `SELECT s.csrf, s.aktif_terakhir, s.kedaluwarsa, u.id, u.username, u.nama, u.peran, u.aktif, u.wajib_ganti_password
-         FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = $1`, [h]);
+        `SELECT s.csrf, s.aktif_terakhir, s.kedaluwarsa, s.satker_aktif, u.id, u.username, u.nama, u.peran, u.aktif, u.wajib_ganti_password,
+                u.satker_id, sk.aktif AS satker_aktif_status
+         FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN satker sk ON sk.id = u.satker_id WHERE s.id_hash = $1`, [h]);
       const idleBatas = Date.now() - config.idleMinutes * 60_000;
-      if (s && s.aktif && new Date(s.kedaluwarsa).getTime() > Date.now() && new Date(s.aktif_terakhir).getTime() > idleBatas) {
+      const isMaster = s?.peran === 'master';
+      const satkerOk = isMaster || s?.satker_aktif_status === true;
+      if (s && s.aktif && satkerOk && new Date(s.kedaluwarsa).getTime() > Date.now() && new Date(s.aktif_terakhir).getTime() > idleBatas) {
         req.user = {
-          id: s.id, username: s.username, nama: s.nama, peran: s.peran,
-          wajibGantiPassword: s.wajib_ganti_password, csrf: s.csrf, sessionHash: h,
+          id: s.id, username: s.username, nama: s.nama, peran: isMaster ? 'admin' : s.peran, master: isMaster,
+          satkerId: isMaster ? s.satker_aktif ?? null : s.satker_id,
+          wajibGantiPassword: isMaster ? false : s.wajib_ganti_password, csrf: s.csrf, sessionHash: h,
         };
         // perbarui waktu aktif paling sering tiap 1 menit
         if (Date.now() - new Date(s.aktif_terakhir).getTime() > 60_000) {
@@ -92,6 +101,19 @@ export function wajibSesi(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+/** Wajib sudah berada di satker tertentu (master harus memilih satker dulu). */
+export function wajibSatker(req: Request, res: Response, next: NextFunction) {
+  if (!req.user?.satkerId) return res.status(409).json({ pesan: 'Pilih satker terlebih dahulu.', kode: 'PILIH_SATKER' });
+  next();
+}
+/** Hanya akun master. */
+export function wajibMaster(req: Request, res: Response, next: NextFunction) {
+  if (!req.user?.master) return res.status(403).json({ pesan: 'Hanya akun master yang dapat melakukan ini.' });
+  next();
+}
+/** Id satker permintaan ini (sudah dipastikan ada oleh wajibSatker). */
+export const sid = (req: Request) => req.user!.satkerId as number;
+
 export const bolehUbah = (p: Peran) => p === 'admin' || p === 'ppk' || p === 'operator';
 
 export function wajibPeran(...peran: Peran[]) {
@@ -116,8 +138,10 @@ export function cekCsrf(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-export async function catatAudit(req: Request, aksi: string, objek: string, detail: unknown = null, user?: { id: number; username: string }) {
+export async function catatAudit(req: Request, aksi: string, objek: string, detail: unknown = null, user?: { id: number; username: string }, satkerId?: number | null) {
   const u = user ?? req.user;
-  await q(`INSERT INTO audit_log (user_id, username, aksi, objek, detail, ip) VALUES ($1,$2,$3,$4,$5,$6)`,
-    [u?.id ?? null, u?.username ?? null, aksi, objek, detail === null ? null : JSON.stringify(detail), ipDari(req)]);
+  const nama = req.user?.master && !user ? `${req.user.username} (master)` : u?.username ?? null;
+  await q(`INSERT INTO audit_log (user_id, username, aksi, objek, detail, ip, satker_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [u?.id ?? null, nama, aksi, objek, detail === null ? null : JSON.stringify(detail), ipDari(req),
+      satkerId !== undefined ? satkerId : req.user?.satkerId ?? req.kunci?.satker?.id ?? null]);
 }

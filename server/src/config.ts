@@ -16,6 +16,10 @@ export const config = {
    * aplikasi akan memulai ulang dan menerapkannya SATU KALI. Hapus lagi setelah berhasil masuk.
    */
   resetAdminPassword: env.RESET_ADMIN_PASSWORD || '',
+  /** Rahasia bersama dengan aplikasi Master Admin (minimal 32 karakter). Kosong = API Master mati. */
+  masterApiSecret: env.MASTER_API_SECRET || '',
+  /** Alamat publik aplikasi (untuk tautan masuk dari Master Admin). Otomatis dari Railway bila kosong. */
+  publicUrl: env.PUBLIC_URL || (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : ''),
   /** Opsional: Cloudflare Turnstile. Jika kosong, dipakai CAPTCHA gambar bawaan. */
   turnstileSiteKey: env.TURNSTILE_SITE_KEY || '',
   turnstileSecret: env.TURNSTILE_SECRET_KEY || '',

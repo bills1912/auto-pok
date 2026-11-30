@@ -116,11 +116,12 @@ export function Pengaturan() {
   const { user } = useSesi();
   const { beri } = useNotif();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['pengaturan'], queryFn: () => api<{ tahunAktif: number; satker: { kode: string; nama: string; kota: string; namaPpk: string; nipPpk: string; kodeBps: string } }>('/pengaturan') });
+  const q = useQuery({ queryKey: ['pengaturan'], queryFn: () => api<{ tahunAktif: number; bolehUbahKode?: boolean; satker: { kode: string; nama: string; kota: string; namaPpk: string; nipPpk: string; kodeBps: string } }>('/pengaturan') });
   const [f, setF] = useState<{ tahunAktif: number; satker: { kode: string; nama: string; kota: string; namaPpk: string; nipPpk: string; kodeBps: string } } | null>(null);
   useEffect(() => { if (q.data) setF(q.data); }, [q.data]);
   const bolehAtur = user?.peran === 'admin' || user?.peran === 'ppk';
-  const m = useMutation({ mutationFn: () => api('/pengaturan', { method: 'PUT', body: f }), onSuccess: () => { beri('Pengaturan disimpan.'); qc.invalidateQueries(); }, onError: (e: Error) => beri(e.message, 'galat') });
+  const bolehKode = Boolean(q.data?.bolehUbahKode);
+  const m = useMutation({ mutationFn: () => api('/pengaturan', { method: 'PUT', body: { tahunAktif: f!.tahunAktif, satker: f!.satker } }), onSuccess: () => { beri('Pengaturan disimpan.'); qc.invalidateQueries(); }, onError: (e: Error) => beri(e.message, 'galat') });
   if (!f) return <Memuat />;
   const s = f.satker;
   return (
@@ -131,12 +132,12 @@ export function Pengaturan() {
           <h3 className="mb-4 font-display text-lg font-semibold">Profil satker</h3>
           <div className="space-y-4">
             <div className="grid grid-cols-[120px_1fr] gap-3">
-              <Isian label="Kode satker" value={s.kode} disabled={!bolehAtur} maxLength={10} onChange={(e) => setF({ ...f, satker: { ...s, kode: e.target.value } })} />
+              <Isian label="Kode satker" value={s.kode} disabled={!bolehKode} maxLength={6} title={bolehKode ? undefined : 'Kode satker diatur dari Master Admin'} onChange={(e) => setF({ ...f, satker: { ...s, kode: e.target.value } })} />
               <Isian label="Nama satker" value={s.nama} disabled={!bolehAtur} maxLength={150} onChange={(e) => setF({ ...f, satker: { ...s, nama: e.target.value } })} />
             </div>
-            <Isian label="Kode BPS (4 angka, untuk Seemitra Lite)" value={s.kodeBps ?? ''} disabled={!bolehAtur} maxLength={4} inputMode="numeric"
+            <Isian label="Kode BPS (4 angka, untuk Seemitra Lite)" value={s.kodeBps ?? ''} disabled={!bolehKode} maxLength={4} inputMode="numeric"
               onChange={(e) => setF({ ...f, satker: { ...s, kodeBps: e.target.value.replace(/\D/g, '') } })}
-              bantuan="Mis. 1220. Seemitra mengenali satker otomatis dari kode ini (atau dari nama satker yang sama)." />
+              bantuan={bolehKode ? 'Mis. 1220. Seemitra mengenali satker otomatis dari kode ini (atau dari nama satker yang sama).' : 'Kode satker & kode BPS diatur oleh pengelola pusat (Master Admin).'} />
             <Isian label="Kota (untuk tanda tangan)" value={s.kota} disabled={!bolehAtur} maxLength={60} onChange={(e) => setF({ ...f, satker: { ...s, kota: e.target.value } })} />
             <div className="grid grid-cols-2 gap-3">
               <Isian label="Nama PPK" value={s.namaPpk} disabled={!bolehAtur} maxLength={100} onChange={(e) => setF({ ...f, satker: { ...s, namaPpk: e.target.value } })} />
@@ -146,10 +147,10 @@ export function Pengaturan() {
             {bolehAtur && <Tombol memuat={m.isPending} onClick={() => m.mutate()}>Simpan pengaturan</Tombol>}
           </div>
         </Kartu>
-        <Kartu className="p-6"><h3 className="mb-4 font-display text-lg font-semibold">Ganti password</h3><FormGantiPassword /></Kartu>
+        {!user?.master && <Kartu className="p-6"><h3 className="mb-4 font-display text-lg font-semibold">Ganti password</h3><FormGantiPassword /></Kartu>}
       </div>
       {user?.peran === 'admin' && <KelolaPengguna />}
-      {user?.peran === 'admin' && <KelolaIntegrasi />}
+      {user?.master && <KelolaIntegrasi />}
     </>
   );
 }

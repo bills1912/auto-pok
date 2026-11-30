@@ -15,7 +15,7 @@
  *   X-Satker-Nama: BPS%20Kabupaten%20...      (nama, URL-encoded)
  * Auto POK mengenali satkernya otomatis: cocok bila kode sama dengan "Kode satker" atau "Kode BPS" di profil,
  * atau nama satkernya sama. Satker yang tidak dikenali tidak mendapat data apa pun.
- * (Saat Auto POK nanti multi-satker, fungsi `cariSatkerPemanggil` cukup diganti mencari di daftar satker.)
+ * Auto POK multi-satker: satker dicari di tabel `satker` (diatur dari Master Admin).
  *
  * Semua akses tercatat di Riwayat dengan nama "integrasi: <nama kunci>".
  */
@@ -25,13 +25,13 @@ import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { one, q, tx } from '../db.js';
-import { catatAudit, ipDari, wajibPeran } from '../lib/auth.js';
+import { catatAudit, ipDari, wajibMaster } from '../lib/auth.js';
 import { urutPohon, type ItemRow } from '../lib/tree.js';
 import { bacaPdfPok, drafTahun, GalatVersi, itemsVersi, simpanImporPdf, tahunAktif, tetapkanDraf, versiBerlaku } from './versi.js';
 
 export type IzinKunci = 'baca' | 'unggah' | 'tetapkan';
 const URUTAN_IZIN: IzinKunci[] = ['baca', 'unggah', 'tetapkan'];
-interface KunciAktif { id: number; nama: string; izin: IzinKunci; satker?: { kode: string; nama: string } }
+interface KunciAktif { id: number; nama: string; izin: IzinKunci; satker?: { id: number; kode: string; nama: string } }
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express { interface Request { kunci?: KunciAktif } }
@@ -68,17 +68,16 @@ function wajibKunci(izinMinimal: IzinKunci) {
 /* ---------- pengenalan satker pemanggil ---------- */
 const rapiNama = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').replace(/\bKAB\b/g, 'KABUPATEN').replace(/\s+/g, ' ').trim();
 const rapiKode = (s: string) => s.replace(/\D/g, '');
-type ProfilSatker = { kode: string; nama: string; kodeBps?: string };
-async function profilSatker(): Promise<ProfilSatker | null> {
-  return (await one<{ value: ProfilSatker }>(`SELECT value FROM settings WHERE key = 'satker'`))?.value ?? null;
+type ProfilSatker = { id: number; kode: string; nama: string; kodeBps: string };
+async function daftarSatkerAktif(): Promise<ProfilSatker[]> {
+  return q<ProfilSatker>(`SELECT id, kode, nama, kode_bps AS "kodeBps" FROM satker WHERE aktif ORDER BY kode`);
 }
-/** Satker Auto POK yang cocok dengan identitas pemanggil (null = tidak dikenal) */
+/** Satker Auto POK yang cocok dengan identitas pemanggil: kode satker / kode BPS sama, atau namanya sama (null = tidak dikenal) */
 export async function cariSatkerPemanggil(kode: string, nama: string): Promise<ProfilSatker | null> {
-  const p = await profilSatker();
-  if (!p) return null;
+  const semua = await daftarSatkerAktif();
   const k = rapiKode(kode);
-  if (k && [p.kode, p.kodeBps].some((x) => x && rapiKode(x) === k)) return p;
-  if (nama && p.nama && rapiNama(p.nama) === rapiNama(nama)) return p;
+  if (k) { const c = semua.find((p) => [p.kode, p.kodeBps].some((x) => x && rapiKode(x) === k)); if (c) return c; }
+  if (nama) { const n = rapiNama(nama); const c = semua.find((p) => p.nama && rapiNama(p.nama) === n); if (c) return c; }
   return null;
 }
 const identitas = (req: Request) => {
@@ -93,13 +92,13 @@ async function wajibSatker(req: Request, res: Response, next: NextFunction) {
     if (!kode && !nama) return res.status(400).json({ pesan: 'Identitas satker (X-Satker-Kode) tidak dikirim.' });
     const p = await cariSatkerPemanggil(kode, nama);
     if (!p) return res.status(404).json({ kode: 'SATKER_TIDAK_ADA', pesan: `POK untuk satker ${kode}${nama ? ` (${nama})` : ''} belum ada di Auto POK ini.` });
-    req.kunci!.satker = { kode: p.kode, nama: p.nama };
+    req.kunci!.satker = { id: p.id, kode: p.kode, nama: p.nama };
     next();
   } catch (e) { next(e); }
 }
 
 const tahunQ = z.coerce.number().int().min(2000).max(2100);
-const ambilTahun = async (v: unknown) => (tahunQ.safeParse(v).success ? Number(v) : await tahunAktif());
+const ambilTahun = async (v: unknown, satkerId: number) => (tahunQ.safeParse(v).success ? Number(v) : await tahunAktif(satkerId));
 
 /** MAK lengkap: program.RO.komponen.subkomponen.akun, mis. 054.01.GG.2896.BMA.004.005.A.521213 */
 function hitungMak(items: (ItemRow & { depth: number })[]) {
@@ -130,22 +129,21 @@ rIntegrasi.use(rateLimit({
  * Dengan identitas satker: tahun, versi berlaku & draf satker itu (404 bila satker tidak dikenali).
  */
 rIntegrasi.get('/info', wajibKunci('baca'), async (req, res) => {
-  const tahun = await ambilTahun(req.query.tahun);
   const { kode, nama } = identitas(req);
-  const profil = await profilSatker();
-  const daftarSatker = profil ? [{ kode: profil.kode, kodeBps: profil.kodeBps ?? '', nama: profil.nama }] : [];
+  const daftarSatker = (await daftarSatkerAktif()).map((p) => ({ kode: p.kode, kodeBps: p.kodeBps, nama: p.nama }));
   if (!kode && !nama) {
-    return res.json({ aplikasi: 'auto-pok', versiApi: 2, izin: req.kunci!.izin, namaKunci: req.kunci!.nama, multiSatker: false, daftarSatker });
+    return res.json({ aplikasi: 'auto-pok', versiApi: 3, izin: req.kunci!.izin, namaKunci: req.kunci!.nama, multiSatker: true, daftarSatker });
   }
   const satker = await cariSatkerPemanggil(kode, nama);
   if (!satker) return res.status(404).json({ kode: 'SATKER_TIDAK_ADA', pesan: `POK untuk satker ${kode}${nama ? ` (${nama})` : ''} belum ada di Auto POK ini.` });
-  const berlaku = await versiBerlaku(tahun);
-  const draf = await drafTahun(tahun);
-  const daftarTahun = (await q<{ tahun: number }>(`SELECT DISTINCT tahun FROM versions WHERE status = 'final' ORDER BY tahun DESC`)).map((t) => t.tahun);
+  const tahun = await ambilTahun(req.query.tahun, satker.id);
+  const berlaku = await versiBerlaku(satker.id, tahun);
+  const draf = await drafTahun(satker.id, tahun);
+  const daftarTahun = (await q<{ tahun: number }>(`SELECT DISTINCT tahun FROM versions WHERE satker_id = $1 AND status = 'final' ORDER BY tahun DESC`, [satker.id])).map((t) => t.tahun);
   res.json({
-    aplikasi: 'auto-pok', versiApi: 2, izin: req.kunci!.izin, namaKunci: req.kunci!.nama, multiSatker: false,
-    satker: satker ? { kode: satker.kode, nama: satker.nama } : null,
-    tahun, tahunAktif: await tahunAktif(), daftarTahun,
+    aplikasi: 'auto-pok', versiApi: 3, izin: req.kunci!.izin, namaKunci: req.kunci!.nama, multiSatker: true,
+    satker: { kode: satker.kode, nama: satker.nama },
+    tahun, tahunAktif: await tahunAktif(satker.id), daftarTahun,
     berlaku: berlaku ? { id: berlaku.id, nama: berlaku.nama, ditetapkan_pada: berlaku.ditetapkan_pada } : null,
     draf: draf ? { id: draf.id, nama: draf.nama, dibuat_pada: draf.dibuat_pada } : null,
   });
@@ -157,8 +155,9 @@ rIntegrasi.get('/info', wajibKunci('baca'), async (req, res) => {
  * sehingga aplikasi lain cukup menyimpan item_key dan selalu mendapat angka terbaru.
  */
 rIntegrasi.get('/anggaran', wajibKunci('baca'), wajibSatker, async (req, res) => {
-  const tahun = await ambilTahun(req.query.tahun);
-  const berlaku = await versiBerlaku(tahun);
+  const satkerId = req.kunci!.satker!.id;
+  const tahun = await ambilTahun(req.query.tahun, satkerId);
+  const berlaku = await versiBerlaku(satkerId, tahun);
   if (!berlaku) return res.json({ tahun, versi: null, baris: [] });
   const items = urutPohon(await itemsVersi(berlaku.id));
   const mak = hitungMak(items);
@@ -197,18 +196,18 @@ rIntegrasi.post('/impor', wajibKunci('unggah'), wajibSatker, batasUnggahIntegras
     // PDF harus milik satker pemanggil (dicek dari kop PDF)
     const pemilikPdf = await cariSatkerPemanggil(h.kodeSatker, h.namaSatker);
     const sk = req.kunci!.satker!;
-    if (h.kodeSatker && (!pemilikPdf || pemilikPdf.kode !== sk.kode)) {
+    if (h.kodeSatker && (!pemilikPdf || pemilikPdf.id !== sk.id)) {
       return res.status(400).json({ pesan: `PDF ini milik satker ${h.kodeSatker} ${h.namaSatker}, bukan ${sk.nama}.` });
     }
     const namaFile = f.originalname.replace(/[^\w.\- ]+/g, '_').slice(0, 120);
-    const hasil = await simpanImporPdf(h, {
+    const hasil = await simpanImporPdf(sk.id, h, {
       namaFile, userId: null, sumber: 'integrasi',
       catatan: [`Diunggah lewat ${req.kunci!.nama}${oleh ? ` oleh ${oleh}` : ''}.`, catatan].filter(Boolean).join(' '),
     });
     await auditKunci(req, 'impor_pdf', 'versi:' + hasil.id, { file: namaFile, baris: h.jumlahBaris, total: h.totalDetail, oleh });
     let ditetapkan: string | null = null;
     if (mintaTetapkan) {
-      ditetapkan = await tetapkanDraf(hasil.id, null);
+      ditetapkan = await tetapkanDraf(sk.id, hasil.id, null);
       await auditKunci(req, 'tetapkan_versi', 'versi:' + hasil.id, { nama: ditetapkan, oleh });
     }
     res.json({ ...hasil, ditetapkan, nama: ditetapkan ?? hasil.nama, peringatan: h.peringatan.slice(0, 20), jumlahBaris: h.jumlahBaris });
@@ -247,25 +246,25 @@ rIntegrasi.put('/pemakaian', wajibKunci('baca'), wajibSatker, async (req, res) =
   }
   const baris = [...gabung.values()];
   // satu kunci dipakai banyak satker → sumber dibedakan per satker pemanggil (tidak saling menimpa)
-  const sumber = `kunci:${req.kunci!.id}:${rapiKode(identitas(req).kode) || rapiNama(identitas(req).nama).slice(0, 40)}`;
+  const satkerId = req.kunci!.satker!.id;
+  const sumber = `kunci:${req.kunci!.id}`;
   const label = p.data.sumber || req.kunci!.nama;
   await tx(async (c) => {
-    // (juga bersihkan format lama 'kunci:<id>' tanpa kode satker)
-    await c.query('DELETE FROM penggunaan_luar WHERE (sumber = $1 OR sumber = $3) AND tahun = $2', [sumber, tahun, `kunci:${req.kunci!.id}`]);
+    await c.query('DELETE FROM penggunaan_luar WHERE satker_id = $1 AND tahun = $2 AND (sumber = $3 OR sumber LIKE $4)', [satkerId, tahun, sumber, `${sumber}:%`]);
     for (let i = 0; i < baris.length; i += 500) {
       const pot = baris.slice(i, i + 500);
       await c.query(
-        `INSERT INTO penggunaan_luar (sumber, label, tahun, item_key, bulan, jumlah, volume, kegiatan)
-         SELECT $1, $2, $3, k, b, j, v, g::jsonb FROM unnest($4::text[], $5::int[], $6::numeric[], $7::numeric[], $8::text[]) AS t(k, b, j, v, g)`,
-        [sumber, label, tahun, pot.map((x) => x.key), pot.map((x) => x.bulan), pot.map((x) => x.jumlah), pot.map((x) => x.volume), pot.map((x) => JSON.stringify(x.kegiatan))]);
+        `INSERT INTO penggunaan_luar (sumber, label, tahun, item_key, bulan, jumlah, volume, kegiatan, satker_id)
+         SELECT $1, $2, $3, k, b, j, v, g::jsonb, $9 FROM unnest($4::text[], $5::int[], $6::numeric[], $7::numeric[], $8::text[]) AS t(k, b, j, v, g)`,
+        [sumber, label, tahun, pot.map((x) => x.key), pot.map((x) => x.bulan), pot.map((x) => x.jumlah), pot.map((x) => x.volume), pot.map((x) => JSON.stringify(x.kegiatan)), satkerId]);
     }
   });
   res.json({ ok: true, baris: baris.length });
 });
 
-/* ================= Pengelolaan kunci (admin, lewat sesi login biasa) ================= */
+/* ================= Pengelolaan kunci — HANYA akun master (satu kunci untuk semua satker) ================= */
 export const rKunci = Router();
-rKunci.use(wajibPeran('admin'));
+rKunci.use(wajibMaster);
 
 rKunci.get('/', async (_req, res) => {
   res.json(await q(`SELECT k.id, k.nama, k.awalan, k.izin, k.dibuat_pada, k.dipakai_pada, k.dipakai_ip, k.dicabut_pada, u.nama AS dibuat_oleh
