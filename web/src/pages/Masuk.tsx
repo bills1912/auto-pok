@@ -241,7 +241,7 @@ export default function Masuk() {
                     </motion.button>
                     <input value={jawaban} onChange={(e) => setJawaban(e.target.value.replace(/\s/g, '').slice(0, 8))} placeholder="Ketik kode"
                       autoComplete="off" autoCapitalize="none" spellCheck={false}
-                      className="h-14 w-full min-w-0 rounded-xl border border-garis bg-white px-3 text-center text-lg font-semibold tracking-[0.2em] outline-none focus:border-hutan focus:ring-4 focus:ring-hutan/10" />
+                      className="h-14 w-full min-w-0 rounded-xl border border-garis bg-white px-3 text-center text-lg font-semibold tracking-[0.2em] outline-none placeholder:text-sm placeholder:font-normal placeholder:tracking-normal focus:border-hutan focus:ring-4 focus:ring-hutan/10" />
                   </div>
                 )}
               </div>
