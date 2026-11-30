@@ -302,42 +302,54 @@ test('isolasi satker: satker B tidak bisa melihat / mengubah data satker A', asy
   await a.put('/api/pengaturan').set('X-CSRF-Token', csrf).send({ tahunAktif: 2027, satker: { kode: '673517', nama: 'Coba Rebut', kota: '', namaPpk: '', nipPpk: '', kodeBps: '' } }).expect(200);
   const pgt = await a.get('/api/pengaturan').expect(200);
   assert.equal(pgt.body.satker.kode, '999999');
-  await a.get('/api/kunci-integrasi').expect(403);
+  await a.get('/api/kunci-integrasi').expect(404); // kunci integrasi hanya lewat Master Admin
   // riwayat hanya milik satker B
   const rw = await a.get('/api/riwayat').expect(200);
   assert.ok(rw.body.baris.every((b: any) => !String(b.username ?? '').startsWith('admin') || b.username === 'adminb' || b.username === null));
 });
 
-test('SSO master: masuk sekali klik, wajib pilih satker, token sekali pakai', async () => {
-  const s = await master('POST', '/api/master/sso', { nama: 'Bill' }).expect(200);
+test('SSO: masuk sekali klik sebagai akun nyata, token sekali pakai, tercatat via Master Admin', async () => {
+  await master('POST', '/api/master/sso', { nama: 'Bill' }).expect(400); // wajib pilih satker
+  const s = await master('POST', '/api/master/sso', { nama: 'Bill', satkerId: satkerB }).expect(200);
+  assert.equal(s.body.akun.username, 'adminb'); // bawaan: admin aktif pertama
   const jalur = new URL(s.body.url).pathname;
   const b = ag();
   const r = await b.get(jalur).expect(303);
   assert.match(String(r.headers['set-cookie']), /HttpOnly/i);
   await ag().get(jalur).expect(410); // token tidak bisa dipakai ulang
   const me = await b.get('/api/auth/me').expect(200);
-  assert.equal(me.body.user.master, true);
+  assert.equal(me.body.user.username, 'adminb');
+  assert.equal(me.body.user.lewat, 'Bill');
+  assert.equal(me.body.user.wajibGantiPassword, false);
+  assert.equal(me.body.satker.id, satkerB);
   const csrf = me.body.csrf;
-  const v = await b.get('/api/versi').expect(409);
-  assert.equal(v.body.kode, 'PILIH_SATKER');
-  const daftar = await b.get('/api/satker').expect(200);
-  assert.equal(daftar.body.length, 2);
-  await b.post('/api/satker/pilih').set('X-CSRF-Token', csrf).send({ id: satkerB }).expect(200);
-  const vb = await b.get('/api/versi?tahun=2027').expect(200);
-  assert.equal(vb.body.versi.length, 0);
-  const satkerA = daftar.body.find((x: any) => x.id !== satkerB).id;
-  await b.post('/api/satker/pilih').set('X-CSRF-Token', csrf).send({ id: satkerA }).expect(200);
-  const va = await b.get('/api/versi?tahun=2027').expect(200);
-  assert.ok(va.body.versi.length >= 1);
-  // master boleh kelola kunci integrasi; tidak boleh ganti password
-  await b.get('/api/kunci-integrasi').expect(200);
+  await b.get('/api/versi?tahun=2027').expect(200);
+  // tidak bisa pindah satker & tidak bisa ganti password pemilik akun
+  await b.get('/api/satker').expect(404);
   await b.post('/api/auth/ganti-password').set('X-CSRF-Token', csrf).send({ passwordLama: 'x', passwordBaru: 'AbcdefghijK1' }).expect(403);
-  // akun master tidak bisa login dengan password
-  const { r: rl } = await masuk('#master', 'apa-saja-123');
-  assert.equal(rl.status, 401);
-  // admin satker biasa tidak bisa memakai rute master
-  await adminB.a.get('/api/satker').expect(403);
-  await adminB.a.post('/api/satker/pilih').set('X-CSRF-Token', adminB.csrf).send({ id: satkerA }).expect(403);
+  // sesi pemilik akun tetap jalan
+  await adminB.a.get('/api/versi?tahun=2027').expect(200);
+  // akun tertentu
+  const u = await master('GET', `/api/master/satker/${satkerB}/pengguna`).expect(200);
+  const s2 = await master('POST', '/api/master/sso', { nama: 'Bill', satkerId: satkerB, penggunaId: u.body[0].id }).expect(200);
+  assert.ok(s2.body.url);
+  // akun dari satker lain ditolak
+  await master('POST', '/api/master/sso', { nama: 'Bill', satkerId: satkerB, penggunaId: 999999 }).expect(404);
+  // riwayat & catatan masuk & sesi
+  const rw = await master('GET', `/api/master/riwayat?satker=${satkerB}`).expect(200);
+  assert.ok(rw.body.some((x: any) => x.aksi === 'masuk_lewat_master_admin' && /via Master Admin/.test(x.username)));
+  const lm = await master('GET', `/api/master/log-masuk?satker=${satkerB}`).expect(200);
+  assert.ok(lm.body.some((x: any) => x.berhasil));
+  const sesi = await master('GET', `/api/master/sesi?satker=${satkerB}`).expect(200);
+  assert.ok(sesi.body.some((x: any) => x.lewatMasterAdmin));
+  await master('POST', '/api/master/sesi/cabut', { id: sesi.body.find((x: any) => x.lewatMasterAdmin).id }).expect(200);
+  await b.get('/api/auth/me').expect(401);
+  // kunci integrasi lewat Master Admin
+  const k = await master('POST', '/api/master/kunci-integrasi', { nama: 'Seemitra Lite', izin: 'baca' }).expect(200);
+  assert.match(k.body.kunci, /^apok_/);
+  const dk = await master('GET', '/api/master/kunci-integrasi').expect(200);
+  assert.ok(dk.body.some((x: any) => x.id === k.body.id && !('hash' in x)));
+  await master('PATCH', `/api/master/kunci-integrasi/${k.body.id}`, { cabut: true }).expect(200);
 });
 
 test('API master: nonaktifkan satker B → penggunanya keluar & tidak bisa masuk', async () => {

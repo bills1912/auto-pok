@@ -45,8 +45,8 @@ export function PenyediaSesi({ children }: { children: ReactNode }) {
   useEffect(() => {
     const h = () => { setUser(null); setCsrf(''); qc.clear(); setPesanKeluar('Sesi Anda telah berakhir. Silakan masuk kembali.'); };
     const g = () => segarkan();
-    window.addEventListener('sesi-habis', h); window.addEventListener('wajib-ganti', g); window.addEventListener('pilih-satker', g);
-    return () => { window.removeEventListener('sesi-habis', h); window.removeEventListener('wajib-ganti', g); window.removeEventListener('pilih-satker', g); };
+    window.addEventListener('sesi-habis', h); window.addEventListener('wajib-ganti', g);
+    return () => { window.removeEventListener('sesi-habis', h); window.removeEventListener('wajib-ganti', g); };
   }, [qc, segarkan]);
 
   // Keluar otomatis bila tidak ada aktivitas (melindungi data bila komputer ditinggal)

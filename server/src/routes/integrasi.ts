@@ -25,7 +25,7 @@ import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { one, q, tx } from '../db.js';
-import { catatAudit, ipDari, wajibMaster } from '../lib/auth.js';
+import { catatAudit, ipDari } from '../lib/auth.js';
 import { urutPohon, type ItemRow } from '../lib/tree.js';
 import { bacaPdfPok, drafTahun, GalatVersi, itemsVersi, simpanImporPdf, tahunAktif, tetapkanDraf, versiBerlaku } from './versi.js';
 
@@ -262,45 +262,4 @@ rIntegrasi.put('/pemakaian', wajibKunci('baca'), wajibSatker, async (req, res) =
   res.json({ ok: true, baris: baris.length });
 });
 
-/* ================= Pengelolaan kunci — HANYA akun master (satu kunci untuk semua satker) ================= */
-export const rKunci = Router();
-rKunci.use(wajibMaster);
-
-rKunci.get('/', async (_req, res) => {
-  res.json(await q(`SELECT k.id, k.nama, k.awalan, k.izin, k.dibuat_pada, k.dipakai_pada, k.dipakai_ip, k.dicabut_pada, u.nama AS dibuat_oleh
-    FROM kunci_integrasi k LEFT JOIN users u ON u.id = k.dibuat_oleh ORDER BY k.dicabut_pada NULLS FIRST, k.id DESC`));
-});
-
-rKunci.post('/', async (req, res) => {
-  const p = z.object({ nama: z.string().trim().min(3, 'Nama minimal 3 karakter.').max(80), izin: z.enum(['baca', 'unggah', 'tetapkan']) }).strict().safeParse(req.body);
-  if (!p.success) return res.status(400).json({ pesan: p.error.issues[0]?.message || 'Data tidak valid.' });
-  const n = await one<{ n: number }>('SELECT count(*)::int n FROM kunci_integrasi WHERE dicabut_pada IS NULL');
-  if ((n?.n ?? 0) >= 20) return res.status(400).json({ pesan: 'Maksimal 20 kunci aktif. Cabut kunci yang tidak dipakai.' });
-  const awalan = crypto.randomBytes(6).toString('hex').slice(0, 8);
-  const kunci = `apok_${awalan}_${crypto.randomBytes(32).toString('base64url')}`;
-  const r = await one<{ id: number }>(`INSERT INTO kunci_integrasi (nama, awalan, hash, izin, dibuat_oleh) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-    [p.data.nama, awalan, sha(kunci), p.data.izin, req.user!.id]);
-  await catatAudit(req, 'buat_kunci_integrasi', 'kunci:' + r!.id, { nama: p.data.nama, izin: p.data.izin });
-  res.json({ id: r!.id, kunci }); // ditampilkan SEKALI saja
-});
-
-rKunci.patch('/:id', async (req, res) => {
-  const id = z.coerce.number().int().positive().safeParse(req.params.id);
-  const p = z.object({ izin: z.enum(['baca', 'unggah', 'tetapkan']) }).strict().safeParse(req.body);
-  if (!id.success || !p.success) return res.status(400).json({ pesan: 'Data tidak valid.' });
-  const k = await one<any>('SELECT nama FROM kunci_integrasi WHERE id = $1 AND dicabut_pada IS NULL', [id.data]);
-  if (!k) return res.status(404).json({ pesan: 'Kunci tidak ditemukan.' });
-  await q('UPDATE kunci_integrasi SET izin = $2 WHERE id = $1', [id.data, p.data.izin]);
-  await catatAudit(req, 'ubah_kunci_integrasi', 'kunci:' + id.data, { nama: k.nama, izin: p.data.izin });
-  res.json({ ok: true });
-});
-
-rKunci.delete('/:id', async (req, res) => {
-  const id = z.coerce.number().int().positive().safeParse(req.params.id);
-  if (!id.success) return res.status(400).json({ pesan: 'ID tidak valid.' });
-  const k = await one<any>('SELECT nama FROM kunci_integrasi WHERE id = $1 AND dicabut_pada IS NULL', [id.data]);
-  if (!k) return res.status(404).json({ pesan: 'Kunci tidak ditemukan.' });
-  await q('UPDATE kunci_integrasi SET dicabut_pada = now() WHERE id = $1', [id.data]);
-  await catatAudit(req, 'cabut_kunci_integrasi', 'kunci:' + id.data, { nama: k.nama });
-  res.json({ ok: true });
-});
+/* Pengelolaan kunci integrasi dipindah ke aplikasi Master Admin (lihat routes/master.ts → /api/master/kunci-integrasi). */

@@ -11,7 +11,6 @@ import { PenyediaNotif, Memuat } from './components/ui';
 import Tata, { PenyediaTahun } from './components/Tata';
 import Pengaman from './components/Pengaman';
 import Masuk from './pages/Masuk';
-import PilihSatker from './pages/PilihSatker';
 import Beranda from './pages/Beranda';
 import Pok from './pages/Pok';
 import Revisi, { CapPenetapan } from './pages/Revisi';
@@ -35,8 +34,6 @@ function Aplikasi() {
         <div key="masuk"><Masuk /></div>
       ) : user.wajibGantiPassword ? (
         <div key="ganti" className="animate-halaman"><WajibGanti /></div>
-      ) : user.master && !satker ? (
-        <div key="pilih" className="animate-halaman"><PilihSatker /></div>
       ) : (
         <div key={`app-${satker?.id ?? 0}`} className="animate-halaman">
           <PenyediaTahun>

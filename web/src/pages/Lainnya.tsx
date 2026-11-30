@@ -149,89 +149,10 @@ export function Pengaturan() {
             {bolehAtur && <Tombol memuat={m.isPending} onClick={() => m.mutate()}>Simpan pengaturan</Tombol>}
           </div>
         </Kartu>
-        {!user?.master && <Kartu className="p-6"><h3 className="mb-4 font-display text-lg font-semibold">Ganti password</h3><FormGantiPassword /></Kartu>}
+        {!user?.lewat && <Kartu className="p-6"><h3 className="mb-4 font-display text-lg font-semibold">Ganti password</h3><FormGantiPassword /></Kartu>}
       </div>
       {user?.peran === 'admin' && <KelolaPengguna />}
-      {user?.master && <KelolaIntegrasi />}
     </>
-  );
-}
-
-/* ================= Integrasi aplikasi lain (Seemitra Lite, dll.) ================= */
-type Izin = 'baca' | 'unggah' | 'tetapkan';
-const OPSI_IZIN: { nilai: Izin; label: string; keterangan: string }[] = [
-  { nilai: 'baca', label: 'Baca saja', keterangan: 'Membaca POK berlaku (MAK, volume, satuan, jumlah) & melaporkan pemakaian' },
-  { nilai: 'unggah', label: 'Baca + unggah draf', keterangan: 'Boleh mengunggah PDF POK sebagai draf (PPK tetap menetapkan di sini)' },
-  { nilai: 'tetapkan', label: 'Baca + unggah + tetapkan', keterangan: 'Boleh langsung menetapkan PDF yang diunggah menjadi POK berlaku' },
-];
-type Kunci = { id: number; nama: string; awalan: string; izin: Izin; dibuat_pada: string; dipakai_pada: string | null; dipakai_ip: string | null; dicabut_pada: string | null; dibuat_oleh: string | null };
-
-function KelolaIntegrasi() {
-  const { beri, tanya } = useNotif();
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['kunci-integrasi'], queryFn: () => api<Kunci[]>('/kunci-integrasi') });
-  const [buka, setBuka] = useState(false);
-  const [baru, setBaru] = useState<{ nama: string; izin: Izin }>({ nama: 'Seemitra Lite', izin: 'unggah' });
-  const [kunci, setKunci] = useState<string | null>(null);
-  const segar = () => qc.invalidateQueries({ queryKey: ['kunci-integrasi'] });
-  const buat = useMutation({
-    mutationFn: () => api<{ kunci: string }>('/kunci-integrasi', { body: baru }),
-    onSuccess: (r) => { setBuka(false); setKunci(r.kunci); segar(); },
-    onError: (e: Error) => beri(e.message, 'galat'),
-  });
-  const ubahIzin = async (k: Kunci, izin: Izin) => {
-    try { await api(`/kunci-integrasi/${k.id}`, { method: 'PATCH', body: { izin } }); beri('Izin kunci diperbarui.'); segar(); }
-    catch (e) { beri((e as Error).message, 'galat'); }
-  };
-  const cabut = async (k: Kunci) => {
-    if (!(await tanya({ judul: 'Cabut kunci?', teks: `Aplikasi yang memakai kunci "${k.nama}" langsung tidak bisa membaca POK lagi. Lanjutkan?` }))) return;
-    try { await api(`/kunci-integrasi/${k.id}`, { method: 'DELETE' }); beri('Kunci dicabut.'); segar(); }
-    catch (e) { beri((e as Error).message, 'galat'); }
-  };
-  const aktif = q.data?.filter((k) => !k.dicabut_pada) ?? [];
-  const dicabut = q.data?.filter((k) => k.dicabut_pada) ?? [];
-  return (
-    <Kartu className="mt-5 p-6">
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 font-display text-lg font-semibold"><Cable className="size-5" />Integrasi aplikasi</h3>
-        <Tombol kecil ikon={<KeyRound className="size-4" />} onClick={() => setBuka(true)}>Buat kunci API</Tombol>
-      </div>
-      <p className="mb-4 text-sm text-tinta-2">
-        Hubungkan Auto POK dengan <b>Seemitra Lite</b>: kode beban anggaran (MAK), volume, satuan, dan jumlah anggaran di Seemitra selalu mengikuti POK yang berlaku di sini — termasuk setiap revisi.
-        Buat kunci, lalu berikan kepada pengelola Seemitra (akun <b>Master</b>) untuk ditempel di konsol Master → tab <b>Auto POK</b> bersama alamat <code className="rounded bg-kertas-2 px-1">{window.location.origin}</code>.
-      </p>
-      {q.isLoading ? <Memuat /> : !aktif.length ? (
-        <p className="rounded-xl bg-kertas-2 p-4 text-sm text-tinta-2">Belum ada kunci aktif.</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-[13px]">
-            <thead><tr className="border-b border-garis text-left text-xs text-tinta-2"><th className="py-2">Nama</th><th>Kunci</th><th>Izin</th><th>Terakhir dipakai</th><th /></tr></thead>
-            <tbody>{aktif.map((k) => (
-              <tr key={k.id} className="border-b border-garis/60">
-                <td className="py-2.5 font-semibold">{k.nama}<div className="text-xs font-normal text-tinta-2">dibuat {tanggal(k.dibuat_pada)}{k.dibuat_oleh ? ` oleh ${k.dibuat_oleh}` : ''}</div></td>
-                <td><code className="text-xs text-tinta-2">apok_{k.awalan}_••••</code></td>
-                <td><Pilih kecil className="w-[200px]" nilai={k.izin} ubah={(v) => ubahIzin(k, v)} ariaLabel={`Izin ${k.nama}`} opsi={OPSI_IZIN} lebarMenu={300} /></td>
-                <td className="text-tinta-2">{k.dipakai_pada ? tanggal(k.dipakai_pada, true) : 'belum pernah'}</td>
-                <td className="text-right"><Tombol kecil varian="hantu" ikon={<Trash2 className="size-3.5" />} onClick={() => cabut(k)}>Cabut</Tombol></td>
-              </tr>))}</tbody>
-          </table>
-        </div>
-      )}
-      {dicabut.length > 0 && <p className="mt-3 text-xs text-tinta-2">{dicabut.length} kunci sudah dicabut (tetap tercatat di Riwayat).</p>}
-      <Jendela buka={buka} tutup={() => setBuka(false)} judul="Buat kunci API" kaki={<><Tombol varian="kedua" onClick={() => setBuka(false)}>Batal</Tombol><Tombol memuat={buat.isPending} onClick={() => buat.mutate()}>Buat kunci</Tombol></>}>
-        <div className="space-y-4">
-          <Isian label="Nama (untuk dikenali di Riwayat)" value={baru.nama} maxLength={80} onChange={(e) => setBaru({ ...baru, nama: e.target.value })} bantuan="Contoh: Seemitra Lite – BPS Padang Lawas Utara" />
-          <Pilih label="Izin" nilai={baru.izin} ubah={(v) => setBaru({ ...baru, izin: v })} opsi={OPSI_IZIN} lebarMenu={340} />
-        </div>
-      </Jendela>
-      <Jendela buka={!!kunci} tutup={() => setKunci(null)} judul="Kunci API baru" kaki={<Tombol onClick={() => setKunci(null)}>Sudah saya salin</Tombol>}>
-        <p className="text-sm text-tinta-2">Salin kunci ini sekarang dan tempel di Seemitra Lite. Kunci <b>hanya ditampilkan sekali</b>; bila hilang, cabut lalu buat yang baru. Perlakukan seperti password.</p>
-        <div className="mt-4 flex items-center gap-2 rounded-2xl bg-hutan p-4 text-kertas">
-          <code className="flex-1 break-all text-sm font-bold">{kunci}</code>
-          <Tombol kecil varian="emas" ikon={<Copy className="size-3.5" />} onClick={() => { navigator.clipboard?.writeText(kunci!); beri('Disalin.'); }}>Salin</Tombol>
-        </div>
-      </Jendela>
-    </Kartu>
   );
 }
 

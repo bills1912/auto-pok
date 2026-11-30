@@ -12,7 +12,7 @@ Hampir semua hal dilakukan lewat dasbor Railway (railway.com) dan GitHub.
 ## 2. Multi-satker
 
 Satker dan admin satker dibuat dari **Master Admin**, bukan dari aplikasi ini. Admin satker lalu menambah pegawai satkernya sendiri di Pengaturan → Pengguna.
-Kode satker (6 angka SAKTI) dan kode BPS (4 angka) hanya bisa diubah akun master, karena dipakai untuk mencocokkan PDF POK dan sambungan Seemitra Lite.
+Kode satker (6 angka SAKTI) dan kode BPS (4 angka) hanya bisa diubah dari aplikasi Master Admin (halaman satker), karena dipakai untuk mencocokkan PDF POK dan sambungan Seemitra Lite.
 PDF POK yang kode satkernya berbeda dengan satker yang sedang dibuka akan ditolak.
 
 ## 2a. Tugas rutin
@@ -77,11 +77,11 @@ Setiap perubahan yang di-*commit* ke cabang `main` di GitHub `bills1912/auto-pok
 
 Seemitra Lite bisa membaca POK yang berlaku langsung dari Auto POK (kode MAK, volume, satuan, jumlah anggaran) dan melaporkan balik honor mitra per rincian.
 
-1. Admin Auto POK → **Pengaturan** → **Integrasi aplikasi** → **Buat kunci API**. Pilih izin:
+1. Di **Master Admin** → aplikasi **Seemitra Lite** → tab **Integrasi Auto POK** → **Sambungkan otomatis** (kunci dibuat di Auto POK dan langsung dipasang di Seemitra). Cara manual: Master Admin → aplikasi **Auto POK** → tab **Kunci integrasi** → **Buat kunci**. Pilih izin:
    - *Baca saja* — Seemitra hanya membaca POK & melaporkan pemakaian honor.
    - *Baca + unggah draf* — Seemitra boleh mengunggah PDF POK; hasilnya menjadi **draf** yang tetap ditetapkan PPK/admin di Auto POK.
    - *Baca + unggah + tetapkan* — PDF yang diunggah dari Seemitra boleh langsung ditetapkan.
-2. Salin kunci (hanya tampil sekali) → berikan ke pengelola Seemitra (akun **Master**). Master membuka konsol Master → tab **Auto POK**, isi alamat Auto POK dan kunci → **Uji & simpan**. Cukup sekali untuk semua satker; admin satker di Seemitra tidak bisa mengubahnya.
+2. (Cara manual) Salin kunci (hanya tampil sekali) → Master Admin → aplikasi **Seemitra Lite** → tab **Integrasi Auto POK** → isi alamat Auto POK dan kunci → **Simpan**. Cukup sekali untuk semua satker; admin satker di Seemitra tidak bisa mengubahnya.
    Satker dikenali otomatis: Seemitra mengirim kode BPS satker (mis. 1220) dan namanya; Auto POK mencocokkannya dengan **Kode satker**, **Kode BPS**, atau **Nama satker** di Pengaturan → Profil satker. Bila nama di PDF berbeda penulisan, isi kolom **Kode BPS**.
 3. Kunci bocor atau tidak dipakai lagi → **Cabut**. Seemitra langsung tidak bisa membaca POK.
 4. Honor dari Seemitra tampil sebagai keterangan kecil "Seemitra: …" di menu **RPD & Realisasi** (tidak mengubah angka realisasi).

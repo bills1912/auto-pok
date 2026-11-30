@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { bukaSatker, type SatkerRingkas } from '../pages/PilihSatker';
 import { Building2, BookOpen, FileStack, History, LayoutDashboard, LogOut, Menu, PanelLeftClose, Settings, TableProperties, Wallet, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useSesi } from '../lib/sesi';
@@ -142,35 +141,26 @@ function Navigasi({ tutup, ciut, alihCiut }: { tutup?: () => void; ciut?: boolea
   );
 }
 
-/** Nama satker yang sedang dibuka. Akun master dapat berpindah satker dari sini. */
-function KartuSatker({ ciut, alihCiut }: { ciut?: boolean; alihCiut?: () => void }) {
-  const { user, satker, segarkan } = useSesi();
-  const qc = useQueryClient();
-  const daftar = useQuery({ queryKey: ['daftar-satker'], enabled: !!user?.master, queryFn: () => api<SatkerRingkas[]>('/satker') });
+/** Nama satker akun ini. Pindah satker/akun dilakukan dari aplikasi Master Admin. */
+function KartuSatker({ ciut }: { ciut?: boolean; alihCiut?: () => void }) {
+  const { user, satker } = useSesi();
   if (!satker) return null;
-  const ganti = async (id: number) => { if (id === satker.id) return; await bukaSatker(id); qc.clear(); await segarkan(); };
   if (ciut) {
     return (
       <div className="px-3 pb-3">
         <Tip teks={`${satker.kode} · ${satker.nama}`} aktif>
-          <button onClick={user?.master ? alihCiut : undefined} className="grid h-10 w-full place-items-center rounded-xl bg-kertas/10 text-kertas" aria-label={satker.nama}><Building2 className="size-[18px]" /></button>
+          <div className="grid h-10 w-full place-items-center rounded-xl bg-kertas/10 text-kertas" aria-label={satker.nama}><Building2 className="size-[18px]" /></div>
         </Tip>
       </div>
     );
   }
   return (
     <div className="px-5 pb-3">
-      {user?.master ? (
-        <Pilih gelap nilai={satker.id} ubah={ganti} ariaLabel="Ganti satker" lebarMenu={320}
-          opsi={(daftar.data ?? [{ id: satker.id, kode: satker.kode, nama: satker.nama, kode_bps: '', aktif: true, jumlah_pengguna: 0, jumlah_versi: 0 }])
-            .map((x) => ({ nilai: x.id, teks: x.nama, label: <span className="flex items-center gap-2 truncate"><Building2 className="size-4 shrink-0 opacity-70" /><span className="truncate">{x.nama}</span></span>, keterangan: `${x.kode}${x.kode_bps ? ' · BPS ' + x.kode_bps : ''}` }))} />
-      ) : (
-        <div className="flex items-center gap-2 rounded-xl bg-kertas/10 px-3 py-2 text-kertas">
-          <Building2 className="size-4 shrink-0 opacity-70" />
-          <div className="min-w-0"><div className="truncate text-[13px] font-semibold">{satker.nama}</div><div className="text-[10px] text-kertas/60">{satker.kode}</div></div>
-        </div>
-      )}
-      {user?.master && <div className="mt-1.5 px-1 text-[10px] font-semibold tracking-wider text-kuningan uppercase">Mode master</div>}
+      <div className="flex items-center gap-2 rounded-xl bg-kertas/10 px-3 py-2 text-kertas">
+        <Building2 className="size-4 shrink-0 opacity-70" />
+        <div className="min-w-0"><div className="truncate text-[13px] font-semibold">{satker.nama}</div><div className="text-[10px] text-kertas/60">{satker.kode}</div></div>
+      </div>
+      {user?.lewat && <div className="mt-1.5 px-1 text-[10px] font-semibold tracking-wider text-kuningan uppercase">Dibuka dari Master Admin</div>}
     </div>
   );
 }

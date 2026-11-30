@@ -29,7 +29,6 @@ export async function api<T = any>(path: string, o: Opsi = {}): Promise<T> {
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('sesi-habis'));
     if (data?.kode === 'GANTI_PASSWORD') window.dispatchEvent(new Event('wajib-ganti'));
-    if (data?.kode === 'PILIH_SATKER') window.dispatchEvent(new Event('pilih-satker'));
     throw new ApiError(data?.pesan || `Terjadi kesalahan (${res.status}).`, res.status, data?.kode);
   }
   return data as T;
@@ -47,7 +46,7 @@ export async function unduh(path: string, namaFile: string) {
 }
 
 export type Peran = 'admin' | 'ppk' | 'operator' | 'pengamat';
-export interface User { id: number; username: string; nama: string; peran: Peran; wajibGantiPassword: boolean; master: boolean; satkerId: number | null }
+export interface User { id: number; username: string; nama: string; peran: Peran; wajibGantiPassword: boolean; satkerId: number | null; /** nama pengelola bila sesi dibuka dari Master Admin */ lewat: string | null }
 export interface SatkerAktif { id: number; kode: string; nama: string }
 export type Level = 'program' | 'kegiatan' | 'kro' | 'ro' | 'komponen' | 'subkomponen' | 'akun' | 'detail';
 

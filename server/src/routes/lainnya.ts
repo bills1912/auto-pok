@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { one, q } from '../db.js';
-import { catatAudit, sid, wajibMaster, wajibPeran } from '../lib/auth.js';
+import { catatAudit, sid, wajibPeran } from '../lib/auth.js';
 import { tahunAktif, versiBerlaku } from './versi.js';
 import { urutPohon, type ItemRow } from '../lib/tree.js';
 
@@ -86,7 +86,7 @@ rRealisasi.put('/', wajibPeran('admin', 'ppk', 'operator'), async (req, res) => 
   const total = Number(lain?.s ?? 0) + b.realisasi;
   await q(`INSERT INTO realisasi (satker_id, tahun, item_key, bulan, rpd, realisasi, diubah_oleh, diubah_pada) VALUES ($7,$1,$2,$3,$4,$5,$6,now())
     ON CONFLICT (satker_id, tahun, item_key, bulan) DO UPDATE SET rpd = EXCLUDED.rpd, realisasi = EXCLUDED.realisasi, diubah_oleh = EXCLUDED.diubah_oleh, diubah_pada = now()`,
-    [b.tahun, b.itemKey, b.bulan, b.rpd, b.realisasi, req.user!.master ? null : req.user!.id, satkerId]);
+    [b.tahun, b.itemKey, b.bulan, b.rpd, b.realisasi, req.user!.id, satkerId]);
   await catatAudit(req, 'isi_realisasi', 'item:' + it.id, { uraian: it.uraian, bulan: b.bulan, rpd: b.rpd, realisasi: b.realisasi });
   res.json({ ok: true, melebihiPagu: total > Number(it.jumlah), totalRealisasi: total, pagu: Number(it.jumlah) });
 });
@@ -152,8 +152,8 @@ rPengaturan.get('/', async (req, res) => {
   res.json({
     tahunAktif: Number(sk?.tahun_aktif) || new Date().getFullYear() + 1,
     satker: { kode: sk?.kode ?? '', nama: sk?.nama ?? '', kota: sk?.kota ?? '', namaPpk: sk?.nama_ppk ?? '', nipPpk: sk?.nip_ppk ?? '', kodeBps: sk?.kode_bps ?? '' },
-    // kode satker & kode BPS adalah identitas satker → hanya akun master yang boleh mengubah
-    bolehUbahKode: Boolean(req.user!.master),
+    // kode satker & kode BPS adalah identitas satker → hanya diubah dari aplikasi Master Admin
+    bolehUbahKode: false,
   });
 });
 
@@ -169,34 +169,14 @@ rPengaturan.put('/', wajibPeran('admin', 'ppk'), async (req, res) => {
   const satkerId = sid(req);
   const lama = await one<any>('SELECT * FROM satker WHERE id = $1', [satkerId]);
   const s = p.data.satker;
-  const kode = req.user!.master ? s.kode : lama.kode;
-  const kodeBps = req.user!.master ? s.kodeBps : lama.kode_bps;
+  const kode = lama.kode;
+  const kodeBps = lama.kode_bps;
   if (kode !== lama.kode && await one('SELECT 1 FROM satker WHERE kode = $1 AND id <> $2', [kode, satkerId])) {
     return res.status(409).json({ pesan: `Kode satker ${kode} sudah dipakai satker lain.` });
   }
   await q(`UPDATE satker SET kode=$2, kode_bps=$3, nama=$4, kota=$5, nama_ppk=$6, nip_ppk=$7, tahun_aktif=$8 WHERE id=$1`,
     [satkerId, kode, kodeBps, s.nama, s.kota, s.namaPpk, s.nipPpk, p.data.tahunAktif]);
   await catatAudit(req, 'ubah_pengaturan', 'pengaturan', p.data);
-  res.json({ ok: true });
-});
-
-// ================= Satker (khusus akun master: daftar & pindah satker) =================
-export const rSatker = Router();
-
-rSatker.get('/', wajibMaster, async (_req, res) => {
-  res.json(await q(`SELECT s.id, s.kode, s.kode_bps, s.nama, s.aktif,
-      (SELECT count(*)::int FROM users u WHERE u.satker_id = s.id) AS jumlah_pengguna,
-      (SELECT count(*)::int FROM versions v WHERE v.satker_id = s.id AND v.status = 'final') AS jumlah_versi
-    FROM satker s ORDER BY s.aktif DESC, s.kode`));
-});
-
-rSatker.post('/pilih', wajibMaster, async (req, res) => {
-  const p = z.object({ id: z.number().int().positive() }).strict().safeParse(req.body);
-  if (!p.success) return res.status(400).json({ pesan: 'Data tidak valid.' });
-  const sk = await one<any>('SELECT id, kode, nama FROM satker WHERE id = $1', [p.data.id]);
-  if (!sk) return res.status(404).json({ pesan: 'Satker tidak ditemukan.' });
-  await q('UPDATE sessions SET satker_aktif = $2 WHERE id_hash = $1', [req.user!.sessionHash, sk.id]);
-  await catatAudit(req, 'master_buka_satker', 'satker:' + sk.id, { kode: sk.kode, nama: sk.nama }, undefined, sk.id);
   res.json({ ok: true });
 });
 

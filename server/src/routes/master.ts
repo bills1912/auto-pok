@@ -8,9 +8,9 @@
  *   X-Master-Tanda : hex(HMAC(rahasia, METHOD \n PATH \n WAKTU \n NONCE \n sha256(BODY)))
  * Tanpa MASTER_API_SECRET, seluruh API ini mati (503).
  *
- * Login sekali klik (SSO): Master Admin meminta POST /api/master/sso → aplikasi membuat token sekali pakai
- * (berlaku 60 detik) dan mengembalikan URL /api/sso/<token>. Browser master membuka URL itu dan langsung masuk
- * sebagai akun master (peran "master": bisa membuka satker mana pun).
+ * Login sekali klik (SSO): Master Admin meminta POST /api/master/sso {satkerId, penggunaId?} → token sekali pakai
+ * (berlaku 60 detik) → browser membuka /api/sso/<token> dan masuk sebagai SATU akun nyata di satker itu
+ * (bawaan: admin aktif pertama). Tidak ada akun master di aplikasi ini; tindakan tercatat "<username> (via Master Admin)".
  *
  * Protokol yang sama dipakai Seemitra Lite, sehingga Master Admin bisa mengelola semua aplikasi dengan cara seragam.
  */
@@ -60,7 +60,7 @@ rMaster.use(express.raw({ type: '*/*', limit: '200kb' }), wajibTandaMaster);
 
 rMaster.get('/info', async (_req, res) => {
   const n = await one<any>(`SELECT (SELECT count(*)::int FROM satker) satker, (SELECT count(*)::int FROM satker WHERE aktif) satker_aktif,
-    (SELECT count(*)::int FROM users WHERE peran <> 'master') pengguna,
+    (SELECT count(*)::int FROM users) pengguna,
     (SELECT max(waktu) FROM audit_log) aktivitas_terakhir`);
   res.json({
     aplikasi: 'auto-pok', nama: 'Auto POK', protokol: 1,
@@ -73,6 +73,9 @@ rMaster.get('/info', async (_req, res) => {
     ],
     jumlahSatker: n.satker, jumlahSatkerAktif: n.satker_aktif, jumlahPengguna: n.pengguna, aktivitasTerakhir: n.aktivitas_terakhir,
     kolomSatker: { kode: 'Kode satker (6 angka SAKTI)', kodeBps: 'Kode BPS (4 angka)' },
+    caraBuatPengguna: 'sandi',
+    multiSatker: true,
+    fitur: ['statistik', 'log-masuk', 'sesi', 'kunci-integrasi', 'sso-pengguna'],
   });
 });
 
@@ -80,9 +83,24 @@ rMaster.get('/satker', async (_req, res) => {
   const rows = await q(`SELECT s.id, s.kode, s.kode_bps AS "kodeBps", s.nama, s.aktif, s.dibuat_pada AS "dibuatPada",
       (SELECT count(*)::int FROM users u WHERE u.satker_id = s.id) AS "jumlahPengguna",
       (SELECT v.nama FROM versions v WHERE v.satker_id = s.id AND v.status = 'final' ORDER BY v.ditetapkan_pada DESC LIMIT 1) AS "versiBerlaku",
-      (SELECT max(a.waktu) FROM audit_log a WHERE a.satker_id = s.id) AS "aktivitasTerakhir"
-    FROM satker s ORDER BY s.aktif DESC, s.kode`);
-  res.json(rows);
+      (SELECT max(a.waktu) FROM audit_log a WHERE a.satker_id = s.id) AS "aktivitasTerakhir",
+      (SELECT count(*)::int FROM users u WHERE u.satker_id = s.id AND u.aktif AND u.peran = 'admin') AS admin,
+      (SELECT count(*)::int FROM users u WHERE u.satker_id = s.id AND u.terkunci_sampai > now()) AS terkunci,
+      (SELECT count(*)::int FROM versions v WHERE v.satker_id = s.id AND v.status = 'final') AS versi,
+      (SELECT count(*)::int FROM versions v WHERE v.satker_id = s.id AND v.status <> 'final') AS draf,
+      (SELECT count(*)::int FROM sessions x JOIN users u ON u.id = x.user_id WHERE u.satker_id = s.id AND x.kedaluwarsa > now()
+         AND x.aktif_terakhir > now() - make_interval(mins => $1)) AS sesi,
+      (SELECT t.tahun_aktif FROM satker t WHERE t.id = s.id) AS tahun
+    FROM satker s ORDER BY s.aktif DESC, s.kode`, [config.idleMinutes]);
+  res.json(rows.map((x: any) => {
+    const { admin, terkunci, versi, draf, sesi, tahun, ...dasar } = x;
+    return { ...dasar, angka: [
+      { label: 'Admin', nilai: admin, peringatan: admin === 0 && x.aktif },
+      { label: 'Akun terkunci', nilai: terkunci, peringatan: terkunci > 0 },
+      { label: 'Versi ditetapkan', nilai: versi }, { label: 'Draf', nilai: draf },
+      { label: 'Tahun aktif', nilai: tahun ?? '—' }, { label: 'Sedang masuk', nilai: sesi },
+    ] };
+  }));
 });
 
 const SatkerBaru = z.object({
@@ -148,7 +166,7 @@ rMaster.patch('/pengguna/:id', async (req, res) => {
   const p = z.object({ nama: z.string().trim().min(2).max(100).optional(), peran: PERAN.optional(), aktif: z.boolean().optional(),
     resetPassword: z.boolean().optional(), bukaKunci: z.boolean().optional() }).strict().safeParse(req.body);
   if (!id.success || !p.success) return res.status(400).json({ pesan: 'Data tidak valid.' });
-  const u = await one<any>(`SELECT * FROM users WHERE id = $1 AND peran <> 'master'`, [id.data]);
+  const u = await one<any>('SELECT * FROM users WHERE id = $1', [id.data]);
   if (!u) return res.status(404).json({ pesan: 'Pengguna tidak ditemukan.' });
   const pw = p.data.resetPassword ? sandiSementara() : null;
   await q(`UPDATE users SET nama = COALESCE($2, nama), peran = COALESCE($3, peran), aktif = COALESCE($4, aktif),
@@ -169,41 +187,110 @@ rMaster.get('/riwayat', async (req, res) => {
     WHERE ($1::int IS NULL OR a.satker_id = $1) ORDER BY a.waktu DESC LIMIT $2`, [satker.success ? satker.data : null, batas]));
 });
 
-/* ---------- Login sekali klik (SSO) ---------- */
-interface TokenSso { nama: string; satkerId: number | null; kedaluwarsa: number }
+/* ---------- Catatan masuk ---------- */
+const AKSI_MASUK = ['login', 'login_gagal', 'akun_dikunci', 'login_ditolak_terkunci', 'masuk_lewat_master_admin'];
+rMaster.get('/log-masuk', async (req, res) => {
+  const satker = idP.safeParse(req.query.satker);
+  const batas = z.coerce.number().int().min(1).max(300).catch(150).parse(req.query.batas);
+  const rows = await q<any>(`SELECT a.id, a.waktu, a.username, a.aksi, a.ip, a.detail, s.kode, s.nama FROM audit_log a LEFT JOIN satker s ON s.id = a.satker_id
+    WHERE a.aksi = ANY($1) AND ($2::int IS NULL OR a.satker_id = $2) ORDER BY a.waktu DESC LIMIT $3`, [AKSI_MASUK, satker.success ? satker.data : null, batas]);
+  const label: Record<string, string> = { login: 'berhasil', login_gagal: 'gagal: sandi/username salah', akun_dikunci: 'gagal: akun dikunci 15 menit',
+    login_ditolak_terkunci: 'ditolak: akun sedang terkunci', masuk_lewat_master_admin: 'berhasil (via Master Admin)' };
+  res.json(rows.map((r) => ({ id: r.id, waktu: r.waktu, username: r.username, ip: r.ip, hasil: label[r.aksi] ?? r.aksi,
+    berhasil: r.aksi === 'login' || r.aksi === 'masuk_lewat_master_admin', satkerKode: r.kode, satkerNama: r.nama })));
+});
+
+/* ---------- Sesi aktif ---------- */
+rMaster.get('/sesi', async (req, res) => {
+  const satker = idP.safeParse(req.query.satker);
+  const rows = await q<any>(`SELECT left(x.id_hash, 16) AS id, x.dibuat_pada, x.aktif_terakhir, x.ip, x.user_agent, x.lewat, u.username, s.kode, s.nama
+    FROM sessions x JOIN users u ON u.id = x.user_id LEFT JOIN satker s ON s.id = u.satker_id
+    WHERE x.kedaluwarsa > now() AND x.aktif_terakhir > now() - make_interval(mins => $1) AND ($2::int IS NULL OR u.satker_id = $2)
+    ORDER BY x.aktif_terakhir DESC LIMIT 300`, [config.idleMinutes, satker.success ? satker.data : null]);
+  res.json(rows.map((r) => ({ id: r.id, username: r.username, satkerKode: r.kode, satkerNama: r.nama, ip: r.ip, perangkat: r.user_agent,
+    dibuat: r.dibuat_pada, terakhirAktif: r.aktif_terakhir, lewatMasterAdmin: Boolean(r.lewat) })));
+});
+rMaster.post('/sesi/cabut', async (req, res) => {
+  const p = z.object({ id: z.string().regex(/^[0-9a-f]{16}$/).optional(), semuaSatker: z.number().int().positive().optional() }).strict().safeParse(req.body);
+  if (!p.success || (!p.data.id && !p.data.semuaSatker)) return res.status(400).json({ pesan: 'Data tidak valid.' });
+  if (p.data.semuaSatker) {
+    const r = await q('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE satker_id = $1) RETURNING 1', [p.data.semuaSatker]);
+    await audit(req, 'master_akhiri_semua_sesi', 'satker:' + p.data.semuaSatker, { jumlah: r.length }, p.data.semuaSatker);
+    return res.json({ ok: true });
+  }
+  const r = await one<{ satker_id: number | null }>(`DELETE FROM sessions x USING users u WHERE u.id = x.user_id AND left(x.id_hash, 16) = $1 RETURNING u.satker_id`, [p.data.id]);
+  if (!r) return res.status(404).json({ pesan: 'Sesi tidak ditemukan.' });
+  await audit(req, 'master_akhiri_sesi', 'sesi', null, r.satker_id);
+  res.json({ ok: true });
+});
+
+/* ---------- Kunci integrasi (satu kunci dipakai aplikasi lain, mis. Seemitra Lite, untuk semua satker) ---------- */
+const Izin = z.enum(['baca', 'unggah', 'tetapkan']);
+rMaster.get('/kunci-integrasi', async (_req, res) => {
+  res.json(await q(`SELECT id, nama, awalan, izin, dibuat_pada AS "dibuatPada", dipakai_pada AS "dipakaiPada", dipakai_ip AS "dipakaiIp", dicabut_pada AS "dicabutPada"
+    FROM kunci_integrasi ORDER BY dicabut_pada NULLS FIRST, id DESC LIMIT 100`));
+});
+rMaster.post('/kunci-integrasi', async (req, res) => {
+  const p = z.object({ nama: z.string().trim().min(3, 'Nama minimal 3 karakter.').max(80), izin: Izin }).strict().safeParse(req.body);
+  if (!p.success) return res.status(400).json({ pesan: p.error.issues[0]?.message || 'Data tidak valid.' });
+  const n = await one<{ n: number }>('SELECT count(*)::int n FROM kunci_integrasi WHERE dicabut_pada IS NULL');
+  if ((n?.n ?? 0) >= 20) return res.status(400).json({ pesan: 'Maksimal 20 kunci aktif. Cabut kunci yang tidak dipakai.' });
+  const awalan = crypto.randomBytes(6).toString('hex').slice(0, 8);
+  const kunci = `apok_${awalan}_${crypto.randomBytes(32).toString('base64url')}`;
+  const r = await one<{ id: number }>(`INSERT INTO kunci_integrasi (nama, awalan, hash, izin, dibuat_oleh) VALUES ($1,$2,$3,$4,NULL) RETURNING id`,
+    [p.data.nama, awalan, sha(kunci), p.data.izin]);
+  await audit(req, 'buat_kunci_integrasi', 'kunci:' + r!.id, { nama: p.data.nama, izin: p.data.izin }, null);
+  res.json({ id: r!.id, kunci }); // hanya dikembalikan SEKALI
+});
+rMaster.patch('/kunci-integrasi/:id', async (req, res) => {
+  const id = idP.safeParse(req.params.id);
+  const p = z.object({ izin: Izin.optional(), cabut: z.literal(true).optional() }).strict().safeParse(req.body);
+  if (!id.success || !p.success) return res.status(400).json({ pesan: 'Data tidak valid.' });
+  const k = await one<any>('SELECT nama FROM kunci_integrasi WHERE id = $1 AND dicabut_pada IS NULL', [id.data]);
+  if (!k) return res.status(404).json({ pesan: 'Kunci tidak ditemukan atau sudah dicabut.' });
+  if (p.data.cabut) {
+    await q('UPDATE kunci_integrasi SET dicabut_pada = now() WHERE id = $1', [id.data]);
+    await audit(req, 'cabut_kunci_integrasi', 'kunci:' + id.data, { nama: k.nama }, null);
+  } else if (p.data.izin) {
+    await q('UPDATE kunci_integrasi SET izin = $2 WHERE id = $1', [id.data, p.data.izin]);
+    await audit(req, 'ubah_kunci_integrasi', 'kunci:' + id.data, { nama: k.nama, izin: p.data.izin }, null);
+  }
+  res.json({ ok: true });
+});
+
+/* ---------- Login sekali klik (SSO) ke satu akun nyata ---------- */
+interface TokenSso { nama: string; userId: number; satkerId: number; kedaluwarsa: number }
 const tokenSso = new Map<string, TokenSso>();
 setInterval(() => { const t = Date.now(); for (const [k, v] of tokenSso) if (v.kedaluwarsa < t) tokenSso.delete(k); }, 30_000).unref();
 
 rMaster.post('/sso', async (req, res) => {
-  const p = z.object({ nama: z.string().trim().min(1).max(80).default('Master'), satkerId: z.number().int().positive().nullable().default(null) }).strict().safeParse(req.body);
-  if (!p.success) return res.status(400).json({ pesan: 'Data tidak valid.' });
-  if (p.data.satkerId && !(await one('SELECT 1 FROM satker WHERE id = $1', [p.data.satkerId]))) return res.status(404).json({ pesan: 'Satker tidak ditemukan.' });
+  const p = z.object({ nama: z.string().trim().min(1).max(80).default('Master'), satkerId: z.number().int().positive(), penggunaId: z.number().int().positive().nullable().default(null) })
+    .strict().safeParse(req.body);
+  if (!p.success) return res.status(400).json({ pesan: 'Pilih satker yang akan dibuka.' });
+  const sk = await one<any>('SELECT id, aktif FROM satker WHERE id = $1', [p.data.satkerId]);
+  if (!sk) return res.status(404).json({ pesan: 'Satker tidak ditemukan.' });
+  if (!sk.aktif) return res.status(409).json({ pesan: 'Satker ini sedang nonaktif. Aktifkan dulu untuk membukanya.' });
+  const u = p.data.penggunaId
+    ? await one<any>('SELECT id, username, nama FROM users WHERE id = $1 AND satker_id = $2 AND aktif', [p.data.penggunaId, sk.id])
+    : await one<any>(`SELECT id, username, nama FROM users WHERE satker_id = $1 AND aktif ORDER BY peran = 'admin' DESC, id LIMIT 1`, [sk.id]);
+  if (!u) return res.status(p.data.penggunaId ? 404 : 409).json({ pesan: p.data.penggunaId ? 'Akun tidak ditemukan atau nonaktif.' : 'Satker ini belum punya akun aktif. Tambahkan admin satker terlebih dahulu.' });
   const token = crypto.randomBytes(32).toString('base64url');
-  tokenSso.set(sha(token), { nama: p.data.nama, satkerId: p.data.satkerId, kedaluwarsa: Date.now() + 60_000 });
+  tokenSso.set(sha(token), { nama: p.data.nama, userId: u.id, satkerId: sk.id, kedaluwarsa: Date.now() + 60_000 });
   const host = config.publicUrl || `https://${req.get('host')}`;
-  res.json({ url: `${host.replace(/\/$/, '')}/api/sso/${token}`, berlakuDetik: 60 });
+  res.json({ url: `${host.replace(/\/$/, '')}/api/sso/${token}`, berlakuDetik: 60, akun: { username: u.username, nama: u.nama } });
 });
 
-/** Dibuka browser master (GET biasa). Token sekali pakai → sesi master → kembali ke beranda. */
+/** Dibuka browser pengelola (GET biasa). Token sekali pakai → sesi akun itu (ditandai lewat Master Admin) → beranda. */
 export const rSso = Router();
 rSso.get('/:token', async (req, res) => {
   const kunci = sha(String(req.params.token || ''));
   const t = tokenSso.get(kunci);
   tokenSso.delete(kunci);
   if (!t || t.kedaluwarsa < Date.now()) return res.status(410).type('text/plain').send('Tautan masuk sudah kedaluwarsa. Buka lagi dari Master Admin.');
-  let m = await one<{ id: number }>(`SELECT id FROM users WHERE peran = 'master' ORDER BY id LIMIT 1`);
-  if (!m) {
-    m = await one<{ id: number }>(`INSERT INTO users (username, nama, peran, password_hash, wajib_ganti_password, satker_id)
-      VALUES ('#master', $1, 'master', $2, FALSE, NULL) RETURNING id`, [t.nama, await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)]);
-  } else {
-    await q('UPDATE users SET nama = $2, aktif = TRUE, login_terakhir = now() WHERE id = $1', [m.id, t.nama]);
-  }
-  await buatSesi(res, req, m!.id);
-  // satker yang langsung dibuka (bila dipilih di Master Admin)
-  if (t.satkerId) {
-    await q(`UPDATE sessions SET satker_aktif = $2 WHERE user_id = $1 AND id_hash = (SELECT id_hash FROM sessions WHERE user_id = $1 ORDER BY dibuat_pada DESC LIMIT 1)`, [m!.id, t.satkerId]);
-  }
-  await catatAudit(req, 'master_masuk_sso', 'user:' + m!.id, { ip: ipDari(req) }, { id: m!.id, username: `${t.nama} (master)` }, t.satkerId);
+  const u = await one<any>('SELECT u.id, u.username FROM users u JOIN satker s ON s.id = u.satker_id WHERE u.id = $1 AND u.aktif AND s.aktif', [t.userId]);
+  if (!u) return res.status(404).type('text/plain').send('Akun tidak lagi aktif.');
+  await buatSesi(res, req, u.id, t.nama);
+  await catatAudit(req, 'masuk_lewat_master_admin', 'user:' + u.id, { oleh: t.nama }, { id: u.id, username: `${u.username} (via Master Admin)` }, t.satkerId);
   res.setHeader('Cache-Control', 'no-store');
   res.redirect(303, '/');
 });

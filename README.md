@@ -14,8 +14,9 @@ Aplikasi web untuk mengelola **POK (Petunjuk Operasional Kegiatan)** satker BPS:
 
 - Setiap satker punya POK, pengguna, realisasi, dan riwayat sendiri. Data antar satker tidak bisa saling dilihat (diuji otomatis).
 - Satker baru, admin satker, reset password, dan nonaktif satker dikelola dari aplikasi **Master Admin** (repo `bills1912/master-admin-apps`).
-- Akun **master** masuk sekali klik dari Master Admin (SSO), lalu bisa membuka satker mana pun lewat pemilih satker di menu samping.
-- Kunci integrasi Seemitra Lite dikelola hanya oleh akun master (satu kunci untuk semua satker; satker dikenali dari kode).
+- **Tidak ada akun master di aplikasi ini.** Dari Master Admin, tombol *Buka* / *Masuk sebagai* langsung membuka satu akun nyata di satker tertentu (login sekali klik). Semua tindakannya tercatat `<username> (via Master Admin)`, sesi pemilik akun tidak terganggu, dan password pemilik akun tidak bisa diganti dari sesi itu.
+- Kunci integrasi (untuk Seemitra Lite), sesi aktif, catatan masuk, serta kode satker/kode BPS dikelola dari Master Admin (satu kunci untuk semua satker; satker dikenali dari kode).
+- Uji alur Master Admin: `DATABASE_URL=... npx tsx --test test/master-admin.test.ts` (di folder `server`).
 - Sambungan Master Admin memakai `MASTER_API_SECRET` (tanda tangan HMAC + anti-replay). Kosong = API master mati.
 
 ## Keamanan

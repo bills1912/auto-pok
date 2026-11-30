@@ -183,7 +183,8 @@ async function resetDarurat() {
  * MULTI-SATKER
  * Setiap satker punya POK, pengguna, realisasi, dan riwayat sendiri (kolom satker_id).
  * Data lama (sebelum multi-satker) otomatis menjadi milik satker pertama, yang dibuat dari profil satker lama.
- * Peran "master" = akun pusat yang masuk lewat Master Admin (tanpa satker tetap, bisa pindah satker).
+ * Tidak ada akun master di aplikasi ini: Master Admin membuka satu akun nyata lewat login sekali klik
+ * (sessions.lewat = nama pengelola), sehingga setiap tindakan tercatat "<username> (via Master Admin)".
  */
 async function migrasiMultiSatker() {
   await pool.query(`
@@ -201,7 +202,9 @@ async function migrasiMultiSatker() {
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS satker_id INT REFERENCES satker(id) ON DELETE CASCADE;
     ALTER TABLE users DROP CONSTRAINT IF EXISTS users_peran_check;
-    ALTER TABLE users ADD CONSTRAINT users_peran_check CHECK (peran IN ('master','admin','ppk','operator','pengamat'));
+    DELETE FROM users WHERE peran = 'master';
+    ALTER TABLE users ADD CONSTRAINT users_peran_check CHECK (peran IN ('admin','ppk','operator','pengamat'));
+    ALTER TABLE sessions ADD COLUMN IF NOT EXISTS lewat TEXT;
     ALTER TABLE sessions ADD COLUMN IF NOT EXISTS satker_aktif INT REFERENCES satker(id) ON DELETE SET NULL;
     ALTER TABLE versions ADD COLUMN IF NOT EXISTS satker_id INT REFERENCES satker(id) ON DELETE CASCADE;
     ALTER TABLE realisasi ADD COLUMN IF NOT EXISTS satker_id INT REFERENCES satker(id) ON DELETE CASCADE;
@@ -227,7 +230,7 @@ async function migrasiMultiSatker() {
   }
   const pertama = await one<{ id: number }>('SELECT id FROM satker ORDER BY id LIMIT 1');
   if (pertama) {
-    await pool.query(`UPDATE users SET satker_id = $1 WHERE satker_id IS NULL AND peran <> 'master'`, [pertama.id]);
+    await pool.query(`UPDATE users SET satker_id = $1 WHERE satker_id IS NULL`, [pertama.id]);
     await pool.query('UPDATE versions SET satker_id = $1 WHERE satker_id IS NULL', [pertama.id]);
     await pool.query('UPDATE realisasi SET satker_id = $1 WHERE satker_id IS NULL', [pertama.id]);
     await pool.query('UPDATE penggunaan_luar SET satker_id = $1 WHERE satker_id IS NULL', [pertama.id]);

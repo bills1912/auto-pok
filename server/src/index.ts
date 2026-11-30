@@ -11,9 +11,9 @@ import { pasangKeamanan } from './lib/security.js';
 import { cekCsrf, muatSesi, wajibLogin, wajibSatker } from './lib/auth.js';
 import { r as rAuth } from './routes/auth.js';
 import { r as rVersi, rItem } from './routes/versi.js';
-import { rAudit, rPengaturan, rPengguna, rRealisasi, rRingkasan, rSatker } from './routes/lainnya.js';
+import { rAudit, rPengaturan, rPengguna, rRealisasi, rRingkasan } from './routes/lainnya.js';
 import { rMaster, rSso } from './routes/master.js';
-import { rIntegrasi, rKunci } from './routes/integrasi.js';
+import { rIntegrasi } from './routes/integrasi.js';
 
 export function buatApp() {
   const app = express();
@@ -40,8 +40,6 @@ export function buatApp() {
   const api = express.Router();
   api.use(wajibLogin, cekCsrf);
   // tidak butuh satker terpilih
-  api.use('/satker', rSatker);
-  api.use('/kunci-integrasi', rKunci);
   // semua data di bawah ini milik satu satker
   api.use('/versi', wajibSatker, rVersi);
   api.use('/item', wajibSatker, rItem);
