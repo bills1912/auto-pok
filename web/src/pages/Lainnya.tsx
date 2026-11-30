@@ -116,8 +116,8 @@ export function Pengaturan() {
   const { user } = useSesi();
   const { beri } = useNotif();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['pengaturan'], queryFn: () => api<{ tahunAktif: number; satker: { kode: string; nama: string; kota: string; namaPpk: string; nipPpk: string } }>('/pengaturan') });
-  const [f, setF] = useState<{ tahunAktif: number; satker: { kode: string; nama: string; kota: string; namaPpk: string; nipPpk: string } } | null>(null);
+  const q = useQuery({ queryKey: ['pengaturan'], queryFn: () => api<{ tahunAktif: number; satker: { kode: string; nama: string; kota: string; namaPpk: string; nipPpk: string; kodeBps: string } }>('/pengaturan') });
+  const [f, setF] = useState<{ tahunAktif: number; satker: { kode: string; nama: string; kota: string; namaPpk: string; nipPpk: string; kodeBps: string } } | null>(null);
   useEffect(() => { if (q.data) setF(q.data); }, [q.data]);
   const bolehAtur = user?.peran === 'admin' || user?.peran === 'ppk';
   const m = useMutation({ mutationFn: () => api('/pengaturan', { method: 'PUT', body: f }), onSuccess: () => { beri('Pengaturan disimpan.'); qc.invalidateQueries(); }, onError: (e: Error) => beri(e.message, 'galat') });
@@ -134,6 +134,9 @@ export function Pengaturan() {
               <Isian label="Kode satker" value={s.kode} disabled={!bolehAtur} maxLength={10} onChange={(e) => setF({ ...f, satker: { ...s, kode: e.target.value } })} />
               <Isian label="Nama satker" value={s.nama} disabled={!bolehAtur} maxLength={150} onChange={(e) => setF({ ...f, satker: { ...s, nama: e.target.value } })} />
             </div>
+            <Isian label="Kode BPS (4 angka, untuk Seemitra Lite)" value={s.kodeBps ?? ''} disabled={!bolehAtur} maxLength={4} inputMode="numeric"
+              onChange={(e) => setF({ ...f, satker: { ...s, kodeBps: e.target.value.replace(/\D/g, '') } })}
+              bantuan="Mis. 1220. Seemitra mengenali satker otomatis dari kode ini (atau dari nama satker yang sama)." />
             <Isian label="Kota (untuk tanda tangan)" value={s.kota} disabled={!bolehAtur} maxLength={60} onChange={(e) => setF({ ...f, satker: { ...s, kota: e.target.value } })} />
             <div className="grid grid-cols-2 gap-3">
               <Isian label="Nama PPK" value={s.namaPpk} disabled={!bolehAtur} maxLength={100} onChange={(e) => setF({ ...f, satker: { ...s, namaPpk: e.target.value } })} />
@@ -192,7 +195,7 @@ function KelolaIntegrasi() {
       </div>
       <p className="mb-4 text-sm text-tinta-2">
         Hubungkan Auto POK dengan <b>Seemitra Lite</b>: kode beban anggaran (MAK), volume, satuan, dan jumlah anggaran di Seemitra selalu mengikuti POK yang berlaku di sini — termasuk setiap revisi.
-        Buat kunci, lalu berikan kepada pengelola Seemitra (akun <b>Master</b>) untuk ditempel di konsol Master → <b>Hubungkan Auto POK</b> bersama alamat <code className="rounded bg-kertas-2 px-1">{window.location.origin}</code>.
+        Buat kunci, lalu berikan kepada pengelola Seemitra (akun <b>Master</b>) untuk ditempel di konsol Master → tab <b>Auto POK</b> bersama alamat <code className="rounded bg-kertas-2 px-1">{window.location.origin}</code>.
       </p>
       {q.isLoading ? <Memuat /> : !aktif.length ? (
         <p className="rounded-xl bg-kertas-2 p-4 text-sm text-tinta-2">Belum ada kunci aktif.</p>

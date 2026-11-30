@@ -75,7 +75,8 @@ Seemitra Lite bisa membaca POK yang berlaku langsung dari Auto POK (kode MAK, vo
    - *Baca saja* — Seemitra hanya membaca POK & melaporkan pemakaian honor.
    - *Baca + unggah draf* — Seemitra boleh mengunggah PDF POK; hasilnya menjadi **draf** yang tetap ditetapkan PPK/admin di Auto POK.
    - *Baca + unggah + tetapkan* — PDF yang diunggah dari Seemitra boleh langsung ditetapkan.
-2. Salin kunci (hanya tampil sekali) → berikan ke pengelola Seemitra (akun **Master**). Master membuka konsol Master → pada kartu satker pilih **Hubungkan Auto POK**, isi alamat Auto POK dan kunci → **Uji & simpan**. Admin satker di Seemitra tidak bisa mengubah sambungan ini.
+2. Salin kunci (hanya tampil sekali) → berikan ke pengelola Seemitra (akun **Master**). Master membuka konsol Master → tab **Auto POK**, isi alamat Auto POK dan kunci → **Uji & simpan**. Cukup sekali untuk semua satker; admin satker di Seemitra tidak bisa mengubahnya.
+   Satker dikenali otomatis: Seemitra mengirim kode BPS satker (mis. 1220) dan namanya; Auto POK mencocokkannya dengan **Kode satker**, **Kode BPS**, atau **Nama satker** di Pengaturan → Profil satker. Bila nama di PDF berbeda penulisan, isi kolom **Kode BPS**.
 3. Kunci bocor atau tidak dipakai lagi → **Cabut**. Seemitra langsung tidak bisa membaca POK.
 4. Honor dari Seemitra tampil sebagai keterangan kecil "Seemitra: …" di menu **RPD & Realisasi** (tidak mengubah angka realisasi).
 5. Setiap akses lewat kunci tercatat di **Riwayat** dengan nama `integrasi: <nama kunci>`.

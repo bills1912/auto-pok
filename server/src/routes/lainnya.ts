@@ -147,14 +147,16 @@ export const rPengaturan = Router();
 rPengaturan.get('/', async (_req, res) => {
   const rows = await q<{ key: string; value: any }>(`SELECT key, value FROM settings WHERE key IN ('tahun_aktif','satker')`);
   const m = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  res.json({ tahunAktif: Number(m.tahun_aktif) || new Date().getFullYear(), satker: m.satker ?? { kode: '', nama: '', kota: '', namaPpk: '', nipPpk: '' } });
+  res.json({ tahunAktif: Number(m.tahun_aktif) || new Date().getFullYear(), satker: { kode: '', nama: '', kota: '', namaPpk: '', nipPpk: '', kodeBps: '', ...(m.satker ?? {}) } });
 });
 
 rPengaturan.put('/', wajibPeran('admin', 'ppk'), async (req, res) => {
   const p = z.object({
     tahunAktif: z.number().int().min(2000).max(2100),
     satker: z.object({ kode: z.string().trim().max(10), nama: z.string().trim().max(150), kota: z.string().trim().max(60),
-      namaPpk: z.string().trim().max(100), nipPpk: z.string().trim().max(25) }).strict(),
+      namaPpk: z.string().trim().max(100), nipPpk: z.string().trim().max(25),
+      // kode BPS 4 angka (mis. 1220) — dipakai aplikasi terhubung (Seemitra) untuk mengenali satker otomatis
+      kodeBps: z.string().trim().regex(/^\d{0,4}$/, 'Kode BPS berupa 4 angka.').default('') }).strict(),
   }).strict().safeParse(req.body);
   if (!p.success) return res.status(400).json({ pesan: p.error.issues[0]?.message || 'Data tidak valid.' });
   await q(`INSERT INTO settings (key, value) VALUES ('tahun_aktif', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(p.data.tahunAktif)]);

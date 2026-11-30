@@ -10,6 +10,13 @@
  *  - unggah   : + mengunggah PDF POK sebagai DRAF revisi (tetap harus ditetapkan PPK/admin di Auto POK)
  *  - tetapkan : + boleh langsung menetapkan PDF yang diunggah menjadi POK berlaku
  *
+ * Satu kunci dipakai untuk SEMUA satker aplikasi pemanggil. Setiap permintaan membawa identitas satker:
+ *   X-Satker-Kode: 1220                       (kode BPS 4 angka)
+ *   X-Satker-Nama: BPS%20Kabupaten%20...      (nama, URL-encoded)
+ * Auto POK mengenali satkernya otomatis: cocok bila kode sama dengan "Kode satker" atau "Kode BPS" di profil,
+ * atau nama satkernya sama. Satker yang tidak dikenali tidak mendapat data apa pun.
+ * (Saat Auto POK nanti multi-satker, fungsi `cariSatkerPemanggil` cukup diganti mencari di daftar satker.)
+ *
  * Semua akses tercatat di Riwayat dengan nama "integrasi: <nama kunci>".
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
@@ -24,7 +31,7 @@ import { bacaPdfPok, drafTahun, GalatVersi, itemsVersi, simpanImporPdf, tahunAkt
 
 export type IzinKunci = 'baca' | 'unggah' | 'tetapkan';
 const URUTAN_IZIN: IzinKunci[] = ['baca', 'unggah', 'tetapkan'];
-interface KunciAktif { id: number; nama: string; izin: IzinKunci }
+interface KunciAktif { id: number; nama: string; izin: IzinKunci; satker?: { kode: string; nama: string } }
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express { interface Request { kunci?: KunciAktif } }
@@ -58,6 +65,39 @@ function wajibKunci(izinMinimal: IzinKunci) {
   };
 }
 
+/* ---------- pengenalan satker pemanggil ---------- */
+const rapiNama = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').replace(/\bKAB\b/g, 'KABUPATEN').replace(/\s+/g, ' ').trim();
+const rapiKode = (s: string) => s.replace(/\D/g, '');
+type ProfilSatker = { kode: string; nama: string; kodeBps?: string };
+async function profilSatker(): Promise<ProfilSatker | null> {
+  return (await one<{ value: ProfilSatker }>(`SELECT value FROM settings WHERE key = 'satker'`))?.value ?? null;
+}
+/** Satker Auto POK yang cocok dengan identitas pemanggil (null = tidak dikenal) */
+export async function cariSatkerPemanggil(kode: string, nama: string): Promise<ProfilSatker | null> {
+  const p = await profilSatker();
+  if (!p) return null;
+  const k = rapiKode(kode);
+  if (k && [p.kode, p.kodeBps].some((x) => x && rapiKode(x) === k)) return p;
+  if (nama && p.nama && rapiNama(p.nama) === rapiNama(nama)) return p;
+  return null;
+}
+const identitas = (req: Request) => {
+  let nama = '';
+  try { nama = decodeURIComponent(req.get('x-satker-nama') || '').slice(0, 150); } catch { /* abaikan */ }
+  return { kode: (req.get('x-satker-kode') || '').slice(0, 12), nama };
+};
+/** Wajib: permintaan membawa satker yang dikenali Auto POK ini */
+async function wajibSatker(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { kode, nama } = identitas(req);
+    if (!kode && !nama) return res.status(400).json({ pesan: 'Identitas satker (X-Satker-Kode) tidak dikirim.' });
+    const p = await cariSatkerPemanggil(kode, nama);
+    if (!p) return res.status(404).json({ kode: 'SATKER_TIDAK_ADA', pesan: `POK untuk satker ${kode}${nama ? ` (${nama})` : ''} belum ada di Auto POK ini.` });
+    req.kunci!.satker = { kode: p.kode, nama: p.nama };
+    next();
+  } catch (e) { next(e); }
+}
+
 const tahunQ = z.coerce.number().int().min(2000).max(2100);
 const ambilTahun = async (v: unknown) => (tahunQ.safeParse(v).success ? Number(v) : await tahunAktif());
 
@@ -85,15 +125,25 @@ rIntegrasi.use(rateLimit({
   message: { pesan: 'Terlalu banyak permintaan dari aplikasi terhubung. Coba lagi sebentar lagi.' },
 }));
 
-/** Info singkat: satker, tahun, versi berlaku & draf */
+/**
+ * Info singkat. Tanpa identitas satker: info aplikasi + daftar satker yang ada (untuk uji sambungan).
+ * Dengan identitas satker: tahun, versi berlaku & draf satker itu (404 bila satker tidak dikenali).
+ */
 rIntegrasi.get('/info', wajibKunci('baca'), async (req, res) => {
   const tahun = await ambilTahun(req.query.tahun);
-  const satker = (await one<any>(`SELECT value FROM settings WHERE key = 'satker'`))?.value ?? null;
+  const { kode, nama } = identitas(req);
+  const profil = await profilSatker();
+  const daftarSatker = profil ? [{ kode: profil.kode, kodeBps: profil.kodeBps ?? '', nama: profil.nama }] : [];
+  if (!kode && !nama) {
+    return res.json({ aplikasi: 'auto-pok', versiApi: 2, izin: req.kunci!.izin, namaKunci: req.kunci!.nama, multiSatker: false, daftarSatker });
+  }
+  const satker = await cariSatkerPemanggil(kode, nama);
+  if (!satker) return res.status(404).json({ kode: 'SATKER_TIDAK_ADA', pesan: `POK untuk satker ${kode}${nama ? ` (${nama})` : ''} belum ada di Auto POK ini.` });
   const berlaku = await versiBerlaku(tahun);
   const draf = await drafTahun(tahun);
   const daftarTahun = (await q<{ tahun: number }>(`SELECT DISTINCT tahun FROM versions WHERE status = 'final' ORDER BY tahun DESC`)).map((t) => t.tahun);
   res.json({
-    aplikasi: 'auto-pok', versiApi: 1, izin: req.kunci!.izin, namaKunci: req.kunci!.nama,
+    aplikasi: 'auto-pok', versiApi: 2, izin: req.kunci!.izin, namaKunci: req.kunci!.nama, multiSatker: false,
     satker: satker ? { kode: satker.kode, nama: satker.nama } : null,
     tahun, tahunAktif: await tahunAktif(), daftarTahun,
     berlaku: berlaku ? { id: berlaku.id, nama: berlaku.nama, ditetapkan_pada: berlaku.ditetapkan_pada } : null,
@@ -106,7 +156,7 @@ rIntegrasi.get('/info', wajibKunci('baca'), async (req, res) => {
  * Baris tingkat RO ke bawah, lengkap dengan kunci tetap (item_key) yang tidak berubah antar revisi,
  * sehingga aplikasi lain cukup menyimpan item_key dan selalu mendapat angka terbaru.
  */
-rIntegrasi.get('/anggaran', wajibKunci('baca'), async (req, res) => {
+rIntegrasi.get('/anggaran', wajibKunci('baca'), wajibSatker, async (req, res) => {
   const tahun = await ambilTahun(req.query.tahun);
   const berlaku = await versiBerlaku(tahun);
   if (!berlaku) return res.json({ tahun, versi: null, baris: [] });
@@ -135,7 +185,7 @@ const batasUnggahIntegrasi = rateLimit({
   keyGenerator: (req) => sha(req.get('authorization') || ipDari(req)).slice(0, 24),
   message: { pesan: 'Terlalu banyak unggahan POK. Coba lagi nanti.' },
 });
-rIntegrasi.post('/impor', wajibKunci('unggah'), batasUnggahIntegrasi, unggah.single('file'), async (req, res) => {
+rIntegrasi.post('/impor', wajibKunci('unggah'), wajibSatker, batasUnggahIntegrasi, unggah.single('file'), async (req, res) => {
   const f = req.file;
   if (!f) return res.status(400).json({ pesan: 'File PDF POK belum dipilih.' });
   const catatan = z.string().max(500).catch('').parse(req.body?.catatan ?? '');
@@ -144,6 +194,12 @@ rIntegrasi.post('/impor', wajibKunci('unggah'), batasUnggahIntegrasi, unggah.sin
   if (mintaTetapkan && req.kunci!.izin !== 'tetapkan') return res.status(403).json({ pesan: 'Kunci API ini tidak boleh langsung menetapkan POK. Draf tetap bisa diunggah tanpa centang "langsung tetapkan".' });
   try {
     const h = await bacaPdfPok(f.buffer);
+    // PDF harus milik satker pemanggil (dicek dari kop PDF)
+    const pemilikPdf = await cariSatkerPemanggil(h.kodeSatker, h.namaSatker);
+    const sk = req.kunci!.satker!;
+    if (h.kodeSatker && (!pemilikPdf || pemilikPdf.kode !== sk.kode)) {
+      return res.status(400).json({ pesan: `PDF ini milik satker ${h.kodeSatker} ${h.namaSatker}, bukan ${sk.nama}.` });
+    }
     const namaFile = f.originalname.replace(/[^\w.\- ]+/g, '_').slice(0, 120);
     const hasil = await simpanImporPdf(h, {
       namaFile, userId: null, sumber: 'integrasi',
@@ -177,7 +233,7 @@ const LaporPemakaian = z.object({
     kegiatan: z.array(z.string().max(150)).max(50).default([]),
   }).strict()).max(5000),
 }).strict();
-rIntegrasi.put('/pemakaian', wajibKunci('baca'), async (req, res) => {
+rIntegrasi.put('/pemakaian', wajibKunci('baca'), wajibSatker, async (req, res) => {
   const p = LaporPemakaian.safeParse(req.body);
   if (!p.success) return res.status(400).json({ pesan: p.error.issues[0]?.message || 'Data tidak valid.' });
   const { tahun } = p.data;
@@ -190,10 +246,12 @@ rIntegrasi.put('/pemakaian', wajibKunci('baca'), async (req, res) => {
     else gabung.set(k, { ...b, kegiatan: [...b.kegiatan] });
   }
   const baris = [...gabung.values()];
-  const sumber = `kunci:${req.kunci!.id}`;
+  // satu kunci dipakai banyak satker → sumber dibedakan per satker pemanggil (tidak saling menimpa)
+  const sumber = `kunci:${req.kunci!.id}:${rapiKode(identitas(req).kode) || rapiNama(identitas(req).nama).slice(0, 40)}`;
   const label = p.data.sumber || req.kunci!.nama;
   await tx(async (c) => {
-    await c.query('DELETE FROM penggunaan_luar WHERE sumber = $1 AND tahun = $2', [sumber, tahun]);
+    // (juga bersihkan format lama 'kunci:<id>' tanpa kode satker)
+    await c.query('DELETE FROM penggunaan_luar WHERE (sumber = $1 OR sumber = $3) AND tahun = $2', [sumber, tahun, `kunci:${req.kunci!.id}`]);
     for (let i = 0; i < baris.length; i += 500) {
       const pot = baris.slice(i, i + 500);
       await c.query(
