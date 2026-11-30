@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useKunciGulir } from '../lib/kunciGulir';
 import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
@@ -170,6 +171,7 @@ const bacaCiut = () => { try { return localStorage.getItem(KUNCI_CIUT) === '1'; 
 
 export default function Tata() {
   const [buka, setBuka] = useState(false);
+  useKunciGulir(buka);
   const [ciut, setCiut] = useState(bacaCiut);
   const loc = useLocation();
   const alihCiut = () => setCiut((c) => { try { localStorage.setItem(KUNCI_CIUT, c ? '0' : '1'); } catch { /* abaikan */ } return !c; });
@@ -187,7 +189,7 @@ export default function Tata() {
         {buka && (
           <motion.div className="fixed inset-0 z-40 lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="absolute inset-0 bg-tinta/40" onClick={() => setBuka(false)} />
-            <motion.aside initial={{ x: -300 }} animate={{ x: 0 }} exit={{ x: -300 }} transition={{ type: 'spring', stiffness: 360, damping: 34 }} className="absolute inset-y-0 left-0 w-[280px] bg-hutan">
+            <motion.aside initial={{ x: -300 }} animate={{ x: 0 }} exit={{ x: -300 }} transition={{ type: 'spring', stiffness: 360, damping: 34 }} className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] overflow-y-auto overscroll-contain bg-hutan">
               <Navigasi tutup={() => setBuka(false)} />
             </motion.aside>
           </motion.div>

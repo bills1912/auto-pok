@@ -1,5 +1,6 @@
 /** Komponen tampilan dasar yang dipakai di seluruh aplikasi. */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react';
+import { useKunciGulir } from '../lib/kunciGulir';
 import { AnimatePresence, motion, animate } from 'motion/react';
 import { AlertTriangle, Check, Eye, EyeOff, Info, Loader2, X } from 'lucide-react';
 import { bacaAngka, angkaDes, rupiah } from '../lib/format';
@@ -152,6 +153,7 @@ export function IsianAngka({ label, nilai, ubah, desimal, bantuan, className, au
 // ---------- Jendela (modal) ----------
 export function Jendela({ buka, tutup, judul, children, lebar = 'max-w-lg', kaki }:
   { buka: boolean; tutup: () => void; judul?: ReactNode; children: ReactNode; lebar?: string; kaki?: ReactNode }) {
+  useKunciGulir(buka);
   useEffect(() => {
     if (!buka) return;
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') tutup(); };
