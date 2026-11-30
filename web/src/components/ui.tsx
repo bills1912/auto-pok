@@ -1,7 +1,7 @@
 /** Komponen tampilan dasar yang dipakai di seluruh aplikasi. */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react';
 import { AnimatePresence, motion, animate } from 'motion/react';
-import { AlertTriangle, Check, Info, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Check, Eye, EyeOff, Info, Loader2, X } from 'lucide-react';
 import { bacaAngka, angkaDes, rupiah } from '../lib/format';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -95,11 +95,26 @@ export function Hitung({ nilai, format = rupiah, className }: { nilai: number; f
 }
 
 // ---------- Input ----------
-export function Isian({ label, bantuan, className, ...p }: InputHTMLAttributes<HTMLInputElement> & { label?: string; bantuan?: ReactNode }) {
+export function Isian({ label, bantuan, className, sandi, ...p }: InputHTMLAttributes<HTMLInputElement> & { label?: string; bantuan?: ReactNode; sandi?: boolean }) {
+  const [lihat, setLihat] = useState(false);
   return (
     <label className={cx('block', className)}>
       {label && <span className="mb-1.5 block text-[13px] font-semibold text-tinta">{label}</span>}
-      <input {...p} className="h-11 w-full rounded-xl border border-garis bg-white px-3.5 text-[15px] outline-none transition focus:border-hutan focus:ring-4 focus:ring-hutan/10 disabled:bg-kertas-2" />
+      <div className="relative">
+        <input {...p} type={sandi ? (lihat ? 'text' : 'password') : p.type}
+          className={cx('h-11 w-full rounded-xl border border-garis bg-white px-3.5 text-[15px] outline-none transition focus:border-hutan focus:ring-4 focus:ring-hutan/10 disabled:bg-kertas-2', sandi && 'pr-11')} />
+        {sandi && (
+          <motion.button type="button" whileTap={{ scale: 0.85 }} onClick={() => setLihat(!lihat)}
+            className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-tinta-2 hover:bg-kertas-2 hover:text-tinta"
+            aria-label={lihat ? 'Sembunyikan password' : 'Tampilkan password'} title={lihat ? 'Sembunyikan' : 'Tampilkan'}>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span key={lihat ? 'a' : 'b'} initial={{ opacity: 0, rotate: -45, scale: 0.6 }} animate={{ opacity: 1, rotate: 0, scale: 1 }} exit={{ opacity: 0, rotate: 45, scale: 0.6 }} transition={{ duration: 0.15 }}>
+                {lihat ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </motion.span>
+            </AnimatePresence>
+          </motion.button>
+        )}
+      </div>
       {bantuan && <span className="mt-1 block text-xs text-tinta-2">{bantuan}</span>}
     </label>
   );

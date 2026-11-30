@@ -102,6 +102,18 @@ function LembarKerja({ siklus }: { siklus: number }) {
   );
 }
 
+/** Latar hijau dengan garis buku besar yang bergerak pelan (dipakai di halaman login & ganti password). */
+export function LatarBuku() {
+  return (<>
+    <div className="absolute inset-0 opacity-[0.13]" aria-hidden>
+      <motion.div className="absolute inset-[-10%]" animate={{ y: [0, 32] }} transition={{ duration: 6, repeat: Infinity, ease: 'linear' }}
+        style={{ backgroundImage: 'repeating-linear-gradient(0deg, #f5f1e8 0 1px, transparent 1px 32px), repeating-linear-gradient(90deg, #f5f1e8 0 1px, transparent 1px 160px)' }} />
+    </div>
+    <motion.div className="absolute -top-40 -left-40 size-[520px] rounded-full bg-kuningan/25 blur-3xl" animate={{ scale: [1, 1.15, 1], x: [0, 40, 0] }} transition={{ duration: 14, repeat: Infinity }} />
+    <motion.div className="absolute -right-32 -bottom-48 size-[560px] rounded-full bg-[#3c7a63]/50 blur-3xl" animate={{ scale: [1.1, 1, 1.1], y: [0, -40, 0] }} transition={{ duration: 16, repeat: Infinity }} />
+  </>);
+}
+
 /* ------------------------------------------------------------------ */
 declare global { interface Window { turnstile?: any } }
 
@@ -170,13 +182,7 @@ export default function Masuk() {
 
   return (
     <div className="relative min-h-svh overflow-hidden bg-hutan">
-      {/* latar: garis-garis buku besar yang bergerak pelan */}
-      <div className="absolute inset-0 opacity-[0.13]" aria-hidden>
-        <motion.div className="absolute inset-[-10%]" animate={{ y: [0, 32] }} transition={{ duration: 6, repeat: Infinity, ease: 'linear' }}
-          style={{ backgroundImage: 'repeating-linear-gradient(0deg, #f5f1e8 0 1px, transparent 1px 32px), repeating-linear-gradient(90deg, #f5f1e8 0 1px, transparent 1px 160px)' }} />
-      </div>
-      <motion.div className="absolute -top-40 -left-40 size-[520px] rounded-full bg-kuningan/25 blur-3xl" animate={{ scale: [1, 1.15, 1], x: [0, 40, 0] }} transition={{ duration: 14, repeat: Infinity }} />
-      <motion.div className="absolute -right-32 -bottom-48 size-[560px] rounded-full bg-[#3c7a63]/50 blur-3xl" animate={{ scale: [1.1, 1, 1.1], y: [0, -40, 0] }} transition={{ duration: 16, repeat: Infinity }} />
+      <LatarBuku />
 
       <div className="relative mx-auto grid min-h-svh max-w-6xl items-center gap-10 px-5 py-10 lg:grid-cols-[1.05fr_1fr] lg:px-10">
         <div className="hidden flex-col items-center gap-10 lg:flex">

@@ -5,6 +5,7 @@ import { Copy, KeyRound, Search, ShieldCheck, UserPlus, Users } from 'lucide-rea
 import { api, type Peran } from '../lib/api';
 import { useSesi } from '../lib/sesi';
 import { NAMA_AKSI, NAMA_PERAN, tanggal } from '../lib/format';
+import { LatarBuku } from './Masuk';
 import { Isian, Jendela, Judul, Kartu, Lencana, Memuat, Tombol, cx, urut, useNotif } from '../components/ui';
 
 /* ================= Riwayat ================= */
@@ -69,9 +70,9 @@ export function FormGantiPassword({ wajib }: { wajib?: boolean }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} className="space-y-4">
       {wajib && <p className="rounded-xl bg-kuningan-muda px-4 py-3 text-sm text-[#8a6320]">Demi keamanan, silakan ganti password sementara Anda sebelum mulai menggunakan aplikasi.</p>}
-      <Isian label="Password saat ini" type="password" autoComplete="current-password" value={f.lama} onChange={(e) => setF({ ...f, lama: e.target.value })} />
-      <Isian label="Password baru" type="password" autoComplete="new-password" value={f.baru} onChange={(e) => setF({ ...f, baru: e.target.value })} />
-      <Isian label="Ulangi password baru" type="password" autoComplete="new-password" value={f.ulang} onChange={(e) => setF({ ...f, ulang: e.target.value })} />
+      <Isian label="Password saat ini" sandi autoComplete="current-password" value={f.lama} onChange={(e) => setF({ ...f, lama: e.target.value })} />
+      <Isian label="Password baru" sandi autoComplete="new-password" value={f.baru} onChange={(e) => setF({ ...f, baru: e.target.value })} />
+      <Isian label="Ulangi password baru" sandi autoComplete="new-password" value={f.ulang} onChange={(e) => setF({ ...f, ulang: e.target.value })} />
       <ul className="grid grid-cols-2 gap-1.5 text-xs">{syarat.map(([t, ok]) => (
         <li key={t} className={cx('flex items-center gap-1.5 transition-colors', ok ? 'text-daun' : 'text-tinta-2')}>
           <motion.span animate={{ scale: ok ? [1, 1.4, 1] : 1 }} className={cx('grid size-4 place-items-center rounded-full text-[9px] font-bold', ok ? 'bg-daun text-white' : 'bg-kertas-2')}>{ok ? '✓' : ''}</motion.span>{t}</li>))}</ul>
@@ -83,14 +84,27 @@ export function FormGantiPassword({ wajib }: { wajib?: boolean }) {
 export function WajibGanti() {
   const { user, keluar } = useSesi();
   return (
-    <div className="grid min-h-svh place-items-center bg-hutan p-5">
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
-        <Kartu className="p-7">
-          <div className="mb-5 flex items-center gap-3"><span className="grid size-11 place-items-center rounded-2xl bg-hutan-muda text-hutan"><ShieldCheck className="size-6" /></span>
+    <div className="relative grid min-h-svh place-items-center overflow-hidden bg-hutan p-5">
+      <LatarBuku />
+      {/* gembok & kunci melayang sebagai hiasan */}
+      <motion.div aria-hidden className="pointer-events-none absolute top-[12%] left-[8%] hidden text-kertas/10 lg:block"
+        animate={{ y: [0, -18, 0], rotate: [-8, 4, -8] }} transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}>
+        <ShieldCheck className="size-44" strokeWidth={1} />
+      </motion.div>
+      <motion.div aria-hidden className="pointer-events-none absolute right-[9%] bottom-[12%] hidden text-kuningan/20 lg:block"
+        animate={{ y: [0, 16, 0], rotate: [12, -6, 12] }} transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}>
+        <KeyRound className="size-36" strokeWidth={1} />
+      </motion.div>
+      <motion.div initial={{ opacity: 0, y: 24, rotate: -1 }} animate={{ opacity: 1, y: 0, rotate: 0 }} transition={{ type: 'spring', stiffness: 160, damping: 20 }} className="relative w-full max-w-md">
+        <Kartu className="p-7 shadow-[0_40px_80px_-30px_rgb(0_0_0/0.55)] sm:p-8">
+          <div className="mb-5 flex items-center gap-3">
+            <motion.span initial={{ scale: 0, rotate: -120 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', delay: 0.15 }}
+              className="grid size-11 place-items-center rounded-2xl bg-hutan-muda text-hutan"><ShieldCheck className="size-6" /></motion.span>
             <div><h1 className="font-display text-2xl font-semibold">Halo, {user?.nama}</h1><p className="text-sm text-tinta-2">Satu langkah lagi sebelum mulai.</p></div></div>
           <FormGantiPassword wajib />
-          <button onClick={() => keluar()} className="mt-4 text-sm text-tinta-2 underline">Keluar</button>
+          <button onClick={() => keluar()} className="mt-4 text-sm text-tinta-2 underline hover:text-tinta">Keluar</button>
         </Kartu>
+        <p className="mt-5 text-center text-[11px] text-kertas/60">Gunakan password yang hanya Anda ketahui. Jangan bagikan ke siapa pun.</p>
       </motion.div>
     </div>
   );
