@@ -87,7 +87,7 @@ rMaster.get('/info', async (_req, res) => {
     kolomSatker: { kode: 'Kode satker (6 angka SAKTI)', kodeBps: 'Kode BPS (4 angka)' },
     caraBuatPengguna: 'sandi',
     multiSatker: true,
-    fitur: ['statistik', 'riwayat', 'log-masuk', 'sesi', 'kunci-integrasi', 'sso-pengguna'],
+    fitur: ['statistik', 'riwayat', 'log-masuk', 'sesi', 'kunci-integrasi', 'sso-pengguna', 'hapus-pengguna'],
   });
 });
 
@@ -189,6 +189,21 @@ rMaster.patch('/pengguna/:id', async (req, res) => {
   if (pw || p.data.aktif === false || p.data.peran) await q('DELETE FROM sessions WHERE user_id = $1', [u.id]);
   await audit(req, 'master_ubah_pengguna', 'user:' + u.id, { ...p.data, resetPassword: Boolean(pw), username: u.username }, u.satker_id);
   res.json({ ok: true, passwordSementara: pw });
+});
+
+/** Hapus akun permanen. Sesi ikut terhapus; data POK yang pernah dibuat/diubah tetap ada (kolom pembuatnya jadi kosong,
+ *  nama tetap tercatat di riwayat). Master Admin wajib mengirim username sebagai konfirmasi. */
+rMaster.post('/pengguna/:id/hapus', async (req, res) => {
+  const id = idP.safeParse(req.params.id);
+  const p = z.object({ konfirmasi: z.string().trim().max(60) }).strict().safeParse(req.body);
+  if (!id.success || !p.success) return res.status(400).json({ pesan: 'Data tidak valid.' });
+  const u = await one<any>('SELECT id, username, satker_id FROM users WHERE id = $1', [id.data]);
+  if (!u) return res.status(404).json({ pesan: 'Pengguna tidak ditemukan.' });
+  if (p.data.konfirmasi.toLowerCase() !== String(u.username).toLowerCase()) return res.status(400).json({ pesan: 'Konfirmasi username tidak cocok.' });
+  await q('DELETE FROM sessions WHERE user_id = $1', [u.id]);
+  await q('DELETE FROM users WHERE id = $1', [u.id]);
+  await audit(req, 'master_hapus_pengguna', 'user:' + u.id, { username: u.username }, u.satker_id);
+  res.json({ ok: true });
 });
 
 rMaster.get('/riwayat', async (req, res) => {

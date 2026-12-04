@@ -9,7 +9,7 @@ import { Check, ChevronDown, Minus, Plus } from 'lucide-react';
 import { cx } from './ui';
 
 /* ---------- Posisi melayang (tidak terpotong tabel/kontainer) ---------- */
-function usePosisi(buka: boolean, ref: React.RefObject<HTMLElement | null>, tinggiMaks: number) {
+function usePosisi(buka: boolean, ref: React.RefObject<HTMLElement | null>, tinggiMaks: number, lebarDiminta?: number) {
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; width: number; maxH: number } | null>(null);
   useLayoutEffect(() => {
     if (!buka || !ref.current) return;
@@ -18,8 +18,12 @@ function usePosisi(buka: boolean, ref: React.RefObject<HTMLElement | null>, ting
       const bawah = window.innerHeight - r.bottom - 8;
       const atas = r.top - 8;
       const keAtas = bawah < Math.min(tinggiMaks, 220) && atas > bawah;
-      const width = Math.max(r.width, 180);
-      const left = Math.min(r.left, window.innerWidth - width - 8);
+      // Lebar menu tidak boleh melebihi layar, dan menu selalu digeser agar utuh di dalam layar
+      // (termasuk saat lebarMenu lebih lebar dari tombolnya, mis. di panel samping kanan).
+      const width = Math.min(Math.max(r.width, lebarDiminta ?? 0, 180), window.innerWidth - 16);
+      // Tombol di sisi kanan layar: rata kanan dengan tombol, bukan menempel ke tepi layar
+      const awal = r.left + width > window.innerWidth - 8 ? r.right - width : r.left;
+      const left = Math.max(8, Math.min(awal, window.innerWidth - width - 8));
       setPos(keAtas
         ? { left, bottom: window.innerHeight - r.top + 6, width, maxH: Math.min(tinggiMaks, atas) }
         : { left, top: r.bottom + 6, width, maxH: Math.min(tinggiMaks, bawah) });
@@ -28,7 +32,7 @@ function usePosisi(buka: boolean, ref: React.RefObject<HTMLElement | null>, ting
     window.addEventListener('resize', hitung);
     window.addEventListener('scroll', hitung, true);
     return () => { window.removeEventListener('resize', hitung); window.removeEventListener('scroll', hitung, true); };
-  }, [buka, ref, tinggiMaks]);
+  }, [buka, ref, tinggiMaks, lebarDiminta]);
   return pos;
 }
 
@@ -53,7 +57,7 @@ export function Pilih<T extends string | number>({ nilai, ubah, opsi, label, pla
   const tombol = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
-  const pos = usePosisi(buka, tombol, 320);
+  const pos = usePosisi(buka, tombol, 320, lebarMenu);
   const dipilih = opsi.find((o) => o.nilai === nilai);
   const ketikan = useRef({ teks: '', waktu: 0 });
   useKlikLuar(buka, [tombol, menu], () => setBuka(false));
@@ -101,7 +105,7 @@ export function Pilih<T extends string | number>({ nilai, ubah, opsi, label, pla
             <motion.div ref={menu} id={id} role="listbox" aria-activedescendant={`${id}-${sorot}`}
               initial={{ opacity: 0, y: pos.top !== undefined ? -6 : 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: pos.top !== undefined ? -4 : 4, scale: 0.98 }}
               transition={{ type: 'spring', stiffness: 520, damping: 34 }}
-              style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom, width: lebarMenu ?? pos.width, maxHeight: pos.maxH, transformOrigin: pos.top !== undefined ? 'top' : 'bottom' }}
+              style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxH, transformOrigin: pos.top !== undefined ? 'top' : 'bottom' }}
               className="z-[80] overflow-y-auto rounded-2xl border border-garis bg-kartu p-1.5 shadow-[0_20px_50px_-20px_rgb(29_43_36/0.45)]">
               {opsi.map((o, i) => {
                 const aktif = o.nilai === nilai;
