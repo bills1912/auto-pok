@@ -174,6 +174,17 @@ export default function Tata() {
   useKunciGulir(buka);
   const [ciut, setCiut] = useState(bacaCiut);
   const loc = useLocation();
+  // Laci menu HP selalu tertutup saat halaman berganti (termasuk tombol Kembali browser),
+  // saat layar melebar ke ukuran desktop, atau saat Escape ditekan — agar gulir tidak tertinggal terkunci.
+  useEffect(() => { setBuka(false); }, [loc.pathname]);
+  useEffect(() => {
+    if (!buka) return;
+    const lebar = window.matchMedia('(min-width: 1024px)');
+    const cek = () => { if (lebar.matches) setBuka(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setBuka(false); };
+    cek(); lebar.addEventListener('change', cek); window.addEventListener('keydown', esc);
+    return () => { lebar.removeEventListener('change', cek); window.removeEventListener('keydown', esc); };
+  }, [buka]);
   const alihCiut = () => setCiut((c) => { try { localStorage.setItem(KUNCI_CIUT, c ? '0' : '1'); } catch { /* abaikan */ } return !c; });
   return (
     <div className="min-h-svh lg:flex">
@@ -187,7 +198,7 @@ export default function Tata() {
       </div>
       <AnimatePresence>
         {buka && (
-          <motion.div className="fixed inset-0 z-40 lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div className="fixed inset-0 z-40 lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: 'none' }}>
             <div className="absolute inset-0 bg-tinta/40" onClick={() => setBuka(false)} />
             <motion.aside initial={{ x: -300 }} animate={{ x: 0 }} exit={{ x: -300 }} transition={{ type: 'spring', stiffness: 360, damping: 34 }} className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] overflow-y-auto overscroll-contain bg-hutan">
               <Navigasi tutup={() => setBuka(false)} />

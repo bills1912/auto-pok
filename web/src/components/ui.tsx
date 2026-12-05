@@ -162,7 +162,7 @@ export function Jendela({ buka, tutup, judul, children, lebar = 'max-w-lg', kaki
   return (
     <AnimatePresence>
       {buka && (
-        <motion.div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <motion.div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: 'none' }}>
           <motion.div className="absolute inset-0 bg-tinta/35 backdrop-blur-[3px]" onClick={tutup} />
           <motion.div role="dialog" aria-modal="true"
             initial={{ opacity: 0, y: 40, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.97 }}

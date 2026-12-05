@@ -81,3 +81,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   aside, .no-print { display: none !important; }
   body { background: white; }
 }
+
+/* Wadah yang digulir menyamping (tabel, tab, kode) tidak boleh ikut "menangkap" gulir vertikal.
+   Tanpa ini, selisih 1px tinggi isi membuat roda mouse/geser jari di atas tabel tidak menggulir halaman. */
+.overflow-x-auto { overflow-y: hidden; }

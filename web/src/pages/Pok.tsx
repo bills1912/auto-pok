@@ -150,7 +150,7 @@ function PanelRincian({ it, versi, dapatUbah, semula, satuanList, tutup, tersimp
   return (
     <AnimatePresence>
       {it && (
-        <motion.div className="fixed inset-0 z-40 no-print" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <motion.div className="fixed inset-0 z-40 no-print" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: 'none' }}>
           <div className="absolute inset-0 bg-tinta/20" onClick={tutup} />
           <motion.aside initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 340, damping: 36 }}
             className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-kartu shadow-2xl">

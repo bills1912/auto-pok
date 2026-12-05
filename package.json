@@ -1,6 +1,6 @@
 {
   "name": "auto-pok",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "description": "Pengelolaan POK (Petunjuk Operasional Kegiatan) BPS: impor PDF SAKTI, revisi, penetapan, RPD & realisasi.",
   "scripts": {
